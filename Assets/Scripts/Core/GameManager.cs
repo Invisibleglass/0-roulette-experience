@@ -73,6 +73,7 @@ public class GameManager : MonoBehaviour
     public bool HighRiskUnlockAvailable => !HighRiskUnlocked && TotalCurrencyEarned >= highRiskUnlockEarningsThreshold;
 
     public bool HasSeenTutorial { get; private set; }
+    public bool HasSeenCredits { get; private set; }
 
     int[] chipTokenLevels = new int[MaxChipSlots];
 
@@ -201,6 +202,16 @@ public class GameManager : MonoBehaviour
         SaveState();
     }
 
+    // Same reasoning as MarkTutorialSeen - the credits auto-playing once after the first ever
+    // win isn't "progress" either, so this also survives a Reset Save. Players can always
+    // rewatch via the Main Menu's Credits button regardless.
+    public void MarkCreditsSeen()
+    {
+        if (HasSeenCredits) return;
+        HasSeenCredits = true;
+        SaveState();
+    }
+
     public bool TryBuyHighRiskUnlock()
     {
         if (!HighRiskUnlockAvailable) return false;
@@ -271,6 +282,7 @@ public class GameManager : MonoBehaviour
         TotalCurrencyEarned = data.totalCurrencyEarned;
         HighRiskUnlocked = data.highRiskUnlocked;
         HasSeenTutorial = data.hasSeenTutorial;
+        HasSeenCredits = data.hasSeenCredits;
         recentResults.Clear();
         if (data.recentResults != null) recentResults.AddRange(data.recentResults);
 
@@ -298,6 +310,7 @@ public class GameManager : MonoBehaviour
             totalCurrencyEarned = TotalCurrencyEarned,
             highRiskUnlocked = HighRiskUnlocked,
             hasSeenTutorial = HasSeenTutorial,
+            hasSeenCredits = HasSeenCredits,
             recentResults = new List<int>(recentResults),
             chipTokenLevels = (int[])chipTokenLevels.Clone()
         });

@@ -11,7 +11,7 @@ using UnityEngine.UI;
 // Builds the title screen shown before RouletteMain. Kept separate from RouletteSceneBuilder
 // since it's a different scene with its own, much smaller, layout - duplicates a handful of the
 // same low-level UI helpers rather than sharing them across files. The generated sprite helpers
-// write to the same Assets/Editor/Generated paths RouletteSceneBuilder uses, so whichever
+// write to the same Assets/GeneratedSprites paths RouletteSceneBuilder uses, so whichever
 // builder runs first creates them and the other just reuses (and can regenerate) the same files.
 public static class MainMenuSceneBuilder
 {
@@ -74,6 +74,7 @@ public static class MainMenuSceneBuilder
         // save file from disk. Needed here so the tutorial overlay can check/persist whether
         // the player has already seen it.
         var gmGo = new GameObject("GameManager", typeof(GameManager));
+        BuildAudioManager();
 
         var bg = CreateImage("Background", canvasRt, Felt);
         StretchFull(bg);
@@ -97,21 +98,28 @@ public static class MainMenuSceneBuilder
         playImg.type = Image.Type.Sliced;
 
         var settingsMainRt = CreateButton(canvasRt, "SettingsButton", "Settings", new Color(0.18f, 0.35f, 0.28f), out Button settingsBtn, out Image settingsMainImg, 20);
-        settingsMainRt.rect0.anchorMin = settingsMainRt.rect0.anchorMax = new Vector2(0.5f, 0.34f);
+        settingsMainRt.rect0.anchorMin = settingsMainRt.rect0.anchorMax = new Vector2(0.5f, 0.36f);
         settingsMainRt.rect0.sizeDelta = new Vector2(200, 52);
         settingsMainRt.rect0.anchoredPosition = Vector2.zero;
         settingsMainImg.sprite = roundedRectSprite;
         settingsMainImg.type = Image.Type.Sliced;
 
         var howToPlayRt = CreateButton(canvasRt, "HowToPlayButton", "How to Play", new Color(0.18f, 0.35f, 0.28f), out Button howToPlayBtn, out Image howToPlayImg, 20);
-        howToPlayRt.rect0.anchorMin = howToPlayRt.rect0.anchorMax = new Vector2(0.5f, 0.245f);
+        howToPlayRt.rect0.anchorMin = howToPlayRt.rect0.anchorMax = new Vector2(0.5f, 0.28f);
         howToPlayRt.rect0.sizeDelta = new Vector2(200, 52);
         howToPlayRt.rect0.anchoredPosition = Vector2.zero;
         howToPlayImg.sprite = roundedRectSprite;
         howToPlayImg.type = Image.Type.Sliced;
 
+        var creditsMainRt = CreateButton(canvasRt, "CreditsButton", "Credits", new Color(0.18f, 0.35f, 0.28f), out Button creditsBtn, out Image creditsMainImg, 20);
+        creditsMainRt.rect0.anchorMin = creditsMainRt.rect0.anchorMax = new Vector2(0.5f, 0.20f);
+        creditsMainRt.rect0.sizeDelta = new Vector2(200, 52);
+        creditsMainRt.rect0.anchoredPosition = Vector2.zero;
+        creditsMainImg.sprite = roundedRectSprite;
+        creditsMainImg.type = Image.Type.Sliced;
+
         var quitRt = CreateButton(canvasRt, "QuitButton", "Quit", PanelBg, out Button quitBtn, out Image quitImg, 20);
-        quitRt.rect0.anchorMin = quitRt.rect0.anchorMax = new Vector2(0.5f, 0.15f);
+        quitRt.rect0.anchorMin = quitRt.rect0.anchorMax = new Vector2(0.5f, 0.12f);
         quitRt.rect0.sizeDelta = new Vector2(180, 50);
         quitRt.rect0.anchoredPosition = Vector2.zero;
         quitImg.sprite = roundedRectSprite;
@@ -162,6 +170,11 @@ public static class MainMenuSceneBuilder
         // ever loads on a fresh save, and can be reopened anytime via the button above ---
         var tutorial = BuildTutorialOverlay(canvasRt, autoShowOnStart: true);
 
+        // --- Credits overlay - reachable anytime via the Credits button above. (It also
+        // auto-opens once after the first ever win, but that's wired from RouletteMain's own
+        // copy of this overlay, not this one.) ---
+        var credits = BuildCreditsOverlay(canvasRt);
+
         var menuGo = new GameObject("MainMenuController", typeof(MainMenuController));
         var menuCtrl = menuGo.GetComponent<MainMenuController>();
         menuCtrl.playButton = playBtn;
@@ -171,6 +184,8 @@ public static class MainMenuSceneBuilder
         menuCtrl.settingsPanel = settingsPanel.gameObject;
         menuCtrl.howToPlayButton = howToPlayBtn;
         menuCtrl.tutorial = tutorial;
+        menuCtrl.creditsButton = creditsBtn;
+        menuCtrl.credits = credits;
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath, insertFirst: true);
@@ -178,9 +193,77 @@ public static class MainMenuSceneBuilder
         EditorUtility.DisplayDialog("Main Menu Scene Builder", "Scene built successfully.", "OK");
     }
 
+    // AudioManager is DontDestroyOnLoad at runtime, so only whichever scene loads first actually
+    // keeps its instance alive - this one just needs to exist here too so audio works if this
+    // scene (the boot scene) is the one that loads first, which it always is in a real build.
+    // Clip paths are shared with RouletteSceneBuilder's copy of this same function.
+    static void BuildAudioManager()
+    {
+        var audioGo = new GameObject("AudioManager", typeof(AudioManager));
+        var audio = audioGo.GetComponent<AudioManager>();
+        audio.musicSource = audioGo.AddComponent<AudioSource>();
+        audio.sfxSource = audioGo.AddComponent<AudioSource>();
+        audio.musicSource.playOnAwake = false;
+        audio.sfxSource.playOnAwake = false;
+
+        audio.backgroundMusic = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Music/background_lounge.mp3");
+        audio.chipPickupClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/chip_pickup.ogg");
+        audio.chipPlaceClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/chip_place.ogg");
+        audio.uiClickClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/ui_click.ogg");
+        audio.spinClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/wheel_spin.mp3");
+        audio.winClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/win_chime.mp3");
+        audio.victoryClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/victory_fanfare.mp3");
+    }
+
     // "How to Play" - a multi-page modal overlay. Content pages live in TutorialController;
     // this just builds the chrome (box, title, body, page indicator, Back/Next/X) and wires it up.
     // Matches RouletteSceneBuilder's copy of the same overlay so it looks identical in both scenes.
+    // "Credits" - a single-view overlay (title, wrapped attribution text, Close). Matches
+    // RouletteSceneBuilder's copy of the same overlay content, which is the one that also
+    // auto-opens after the first ever win. This one is manual-open only, via the Credits button.
+    static CreditsController BuildCreditsOverlay(RectTransform canvasRt)
+    {
+        var panel = CreateImage("CreditsPanel", canvasRt, new Color(0, 0, 0, 0.75f));
+        StretchFull(panel);
+        panel.gameObject.SetActive(false);
+
+        var box = CreateImage("CreditsBox", panel.rectTransform, PanelBg);
+        box.sprite = roundedRectSprite;
+        box.type = Image.Type.Sliced;
+        box.rectTransform.anchorMin = box.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        box.rectTransform.sizeDelta = new Vector2(640, 460);
+        box.rectTransform.anchoredPosition = Vector2.zero;
+
+        var titleText = CreateText(box.rectTransform, "CreditsTitle", "Credits", 26, Gold, TextAlignmentOptions.Midline);
+        PinTopStretchCentered(titleText.rectTransform, 20, 36, 520);
+
+        var bodyText = CreateText(box.rectTransform, "CreditsBody", "", 16, Cream, TextAlignmentOptions.TopLeft);
+        bodyText.textWrappingMode = TextWrappingModes.Normal;
+        bodyText.text =
+            "0 Roulette Experience - Beta\n\n" +
+            "Music:\n" +
+            "\"Airport Lounge\" by Kevin MacLeod (incompetech.com)\n" +
+            "Licensed under Creative Commons: By Attribution 4.0\n" +
+            "creativecommons.org/licenses/by/4.0\n\n" +
+            "Sound Effects (CC0):\n" +
+            "Kenney (kenney.nl)\n" +
+            "Joao_Janz, SoundDesignForYou, Licorne_En_Fer (freesound.org)\n\n" +
+            "Thanks for playing!";
+        SetRect(bodyText.rectTransform, 30, 70, 580, 300);
+
+        var closeRt = CreateButton(box.rectTransform, "CreditsCloseButton", "Close", new Color(0.18f, 0.35f, 0.28f), out Button closeBtn, out Image closeImg, 18);
+        SetRect(closeRt.rect0, 240, 396, 160, 46);
+        closeImg.sprite = roundedRectSprite;
+        closeImg.type = Image.Type.Sliced;
+
+        var creditsGo = new GameObject("CreditsController", typeof(CreditsController));
+        var credits = creditsGo.GetComponent<CreditsController>();
+        credits.panel = panel.gameObject;
+        credits.closeButton = closeBtn;
+
+        return credits;
+    }
+
     static TutorialController BuildTutorialOverlay(RectTransform canvasRt, bool autoShowOnStart)
     {
         var panel = CreateImage("TutorialPanel", canvasRt, new Color(0, 0, 0, 0.75f));
@@ -249,11 +332,11 @@ public static class MainMenuSceneBuilder
 
     static Sprite CreateCircleSprite(int resolution)
     {
-        const string dir = "Assets/Editor/Generated";
+        const string dir = "Assets/GeneratedSprites";
         const string path = dir + "/WheelDomeCircle.png";
 
         if (!AssetDatabase.IsValidFolder(dir))
-            AssetDatabase.CreateFolder("Assets/Editor", "Generated");
+            AssetDatabase.CreateFolder("Assets", "GeneratedSprites");
 
         var tex = new Texture2D(resolution, resolution, TextureFormat.ARGB32, false);
         float radius = resolution / 2f;
@@ -283,11 +366,11 @@ public static class MainMenuSceneBuilder
 
     static Sprite CreateRoundedRectSprite(int resolution, int cornerRadius)
     {
-        const string dir = "Assets/Editor/Generated";
+        const string dir = "Assets/GeneratedSprites";
         const string path = dir + "/RoundedRect.png";
 
         if (!AssetDatabase.IsValidFolder(dir))
-            AssetDatabase.CreateFolder("Assets/Editor", "Generated");
+            AssetDatabase.CreateFolder("Assets", "GeneratedSprites");
 
         var tex = new Texture2D(resolution, resolution, TextureFormat.ARGB32, false);
         for (int y = 0; y < resolution; y++)

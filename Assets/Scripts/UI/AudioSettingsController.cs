@@ -2,9 +2,9 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Backs the three volume sliders (Master/Music/SFX) shown in both the main menu's and the
-// pause menu's Settings panel. There's no music or SFX playing yet, so Music and SFX just
-// persist to PlayerPrefs for whenever audio gets added - Master already does something real,
-// since it drives the scene's AudioListener directly.
+// pause menu's Settings panel. Master drives the scene's AudioListener directly; Music and
+// SFX push live into AudioManager (which also reads these same PlayerPrefs keys on its own
+// Awake, so a fresh scene's music/SFX volume is correct even before this panel is opened).
 public class AudioSettingsController : MonoBehaviour
 {
     public const string MasterKey = "MasterVolume";
@@ -40,6 +40,15 @@ public class AudioSettingsController : MonoBehaviour
         AudioListener.volume = value;
     }
 
-    void OnMusicChanged(float value) => PlayerPrefs.SetFloat(MusicKey, value);
-    void OnSfxChanged(float value) => PlayerPrefs.SetFloat(SfxKey, value);
+    void OnMusicChanged(float value)
+    {
+        PlayerPrefs.SetFloat(MusicKey, value);
+        AudioManager.Instance?.ApplyMusicVolume(value);
+    }
+
+    void OnSfxChanged(float value)
+    {
+        PlayerPrefs.SetFloat(SfxKey, value);
+        AudioManager.Instance?.ApplySfxVolume(value);
+    }
 }

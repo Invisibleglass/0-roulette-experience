@@ -18,6 +18,7 @@ public class SaveData
     public double totalCurrencyEarned;
     public bool highRiskUnlocked;
     public bool hasSeenTutorial;
+    public bool hasSeenCredits;
     public List<int> recentResults = new List<int>();
     public int[] chipTokenLevels;
 }

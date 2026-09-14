@@ -11,6 +11,8 @@ public class MainMenuController : MonoBehaviour
     public GameObject settingsPanel;
     public Button howToPlayButton;
     public TutorialController tutorial;
+    public Button creditsButton;
+    public CreditsController credits;
 
     void Awake()
     {
@@ -19,6 +21,7 @@ public class MainMenuController : MonoBehaviour
         settingsButton.onClick.AddListener(OpenSettings);
         settingsBackButton.onClick.AddListener(CloseSettings);
         howToPlayButton.onClick.AddListener(OpenTutorial);
+        creditsButton.onClick.AddListener(OpenCredits);
     }
 
     void Play() => SceneManager.LoadScene("RouletteMain");
@@ -26,4 +29,5 @@ public class MainMenuController : MonoBehaviour
     void OpenSettings() => settingsPanel.SetActive(true);
     void CloseSettings() => settingsPanel.SetActive(false);
     void OpenTutorial() => tutorial.Open();
+    void OpenCredits() => credits.Open();
 }

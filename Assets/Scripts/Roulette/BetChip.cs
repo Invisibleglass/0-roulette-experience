@@ -113,6 +113,7 @@ public class BetChip : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragH
         canvasGroup.blocksRaycasts = false;
         rt.SetParent(dragLayer, true);
         rt.SetAsLastSibling();
+        AudioManager.Instance?.PlayChipPickup();
     }
 
     public virtual void OnDrag(PointerEventData eventData)
@@ -150,6 +151,7 @@ public class BetChip : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragH
     {
         rt.SetParent(cell.transform, false);
         rt.anchoredPosition = Vector2.zero;
+        AudioManager.Instance?.PlayChipPlace();
     }
 
     protected void FinishDrag()

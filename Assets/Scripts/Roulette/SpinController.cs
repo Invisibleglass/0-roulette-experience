@@ -31,6 +31,7 @@ public class SpinController : MonoBehaviour
         bettingBoard.ClearHighlights();
         highRiskBoard?.ClearHighlights();
         if (resultText != null) resultText.text = "Spinning...";
+        AudioManager.Instance?.PlaySpin();
 
         int result = RouletteEngine.ResolveSpin(gm.CurrentZeroProbability);
 
@@ -50,6 +51,7 @@ public class SpinController : MonoBehaviour
         bettingBoard.HighlightWinners(result);
         highRiskBoard?.HighlightWinners(result);
         gm.RegisterSpinResult(result, totalWinnings);
+        if (totalWinnings > 0) AudioManager.Instance?.PlayWin();
 
         if (resultText != null)
         {

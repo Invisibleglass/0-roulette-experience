@@ -1,0 +1,34 @@
+Audio sources and licenses for this project's sound effects and music.
+Keep this file in sync whenever audio assets are added, removed, or replaced.
+
+SFX - Kenney Vleugels (kenney.nl), Casino Audio pack + UI Audio pack
+  License: CC0 (Creative Commons Zero) - no attribution required.
+  https://kenney.nl/assets/casino-audio
+  https://kenney.nl/assets/ui-audio
+  Used as:
+    Assets/Audio/SFX/chip_pickup.ogg  (originally chips-handle-2.ogg)
+    Assets/Audio/SFX/chip_place.ogg   (originally chip-lay-2.ogg)
+    Assets/Audio/SFX/ui_click.ogg     (originally click2.ogg)
+
+SFX - Freesound.org, individual CC0 uploads
+  License: CC0 (Creative Commons Zero) - no attribution required.
+  Assets/Audio/SFX/wheel_spin.mp3      - "Roulette Wheel Spin Loop 1_1" by Joao_Janz
+    https://freesound.org/people/Joao_Janz/sounds/482663/
+  Assets/Audio/SFX/win_chime.mp3       - "Coin Pickup SFX [2]" by SoundDesignForYou
+    https://freesound.org/people/SoundDesignForYou/sounds/646672/
+    (replaced the original "light coin shower" pick - that one was a ~100s ambient
+    loop, way too long for a per-spin win cue; this one is ~1.75s)
+  Assets/Audio/SFX/victory_fanfare.mp3 - "Victory Bells Chords Success" by Licorne_En_Fer
+    https://freesound.org/s/647709/
+
+Music - Kevin MacLeod (incompetech.com)
+  License: Creative Commons Attribution 4.0 - ATTRIBUTION IS REQUIRED if this game is ever
+  published or distributed anywhere outside local development. Include this line somewhere
+  the player can see it (credits screen, README, store page, etc.):
+
+    "Airport Lounge" by Kevin MacLeod (incompetech.com)
+    Licensed under Creative Commons: By Attribution 4.0 License
+    http://creativecommons.org/licenses/by/4.0/
+
+  Assets/Audio/Music/background_lounge.mp3 (originally "Airport Lounge.mp3")
+  https://incompetech.com/music/royalty-free/music.html

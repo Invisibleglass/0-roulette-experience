@@ -83,6 +83,7 @@ public static class RouletteSceneBuilder
         // --- Manager objects ---
         var gmGo = new GameObject("GameManager", typeof(GameManager));
         var gm = gmGo.GetComponent<GameManager>();
+        BuildAudioManager();
 
         // --- Background ---
         var bg = CreateImage("Background", canvasRt, Felt);
@@ -198,8 +199,11 @@ public static class RouletteSceneBuilder
         var historyCtrl = historyGo.GetComponent<HistoryController>();
         historyCtrl.slots = historySlots;
 
+        // --- Credits overlay (auto-opens once on the first ever win) ---
+        var credits = BuildCreditsOverlay(canvasRt);
+
         // --- Ending screen ---
-        BuildEndingScreen(canvasRt, gm);
+        BuildEndingScreen(canvasRt, gm, credits);
 
         // --- How to Play overlay (reopened manually from the pause menu - the Main Menu's
         // copy is the one that auto-shows on a player's first ever launch) ---
@@ -212,6 +216,28 @@ public static class RouletteSceneBuilder
         AddSceneToBuildSettings(ScenePath, false);
         Selection.activeObject = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath);
         EditorUtility.DisplayDialog("Roulette Scene Builder", "Scene built successfully. Press Play to test.", "OK");
+    }
+
+    // AudioManager is DontDestroyOnLoad at runtime, so only the first scene's instance actually
+    // survives - this one just needs to exist here too so audio works if this scene loads first
+    // (e.g. entering Play mode directly on it). Clip paths are shared with MainMenuSceneBuilder's
+    // copy of this same function.
+    static void BuildAudioManager()
+    {
+        var audioGo = new GameObject("AudioManager", typeof(AudioManager));
+        var audio = audioGo.GetComponent<AudioManager>();
+        audio.musicSource = audioGo.AddComponent<AudioSource>();
+        audio.sfxSource = audioGo.AddComponent<AudioSource>();
+        audio.musicSource.playOnAwake = false;
+        audio.sfxSource.playOnAwake = false;
+
+        audio.backgroundMusic = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Music/background_lounge.mp3");
+        audio.chipPickupClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/chip_pickup.ogg");
+        audio.chipPlaceClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/chip_place.ogg");
+        audio.uiClickClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/ui_click.ogg");
+        audio.spinClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/wheel_spin.mp3");
+        audio.winClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/win_chime.mp3");
+        audio.victoryClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/victory_fanfare.mp3");
     }
 
     static void BuildLeftPanel(RectTransform leftPanel, GameManager gm, out WheelSpinner wheelSpinner,
@@ -726,7 +752,7 @@ public static class RouletteSceneBuilder
         chip.amountInput = amountInput;
     }
 
-    static void BuildEndingScreen(RectTransform canvasRt, GameManager gm)
+    static void BuildEndingScreen(RectTransform canvasRt, GameManager gm, CreditsController credits)
     {
         var panel = CreateImage("EndingScreen", canvasRt, new Color(0, 0, 0, 0.85f));
         StretchFull(panel);
@@ -748,10 +774,57 @@ public static class RouletteSceneBuilder
         var endCtrl = endCtrlGo.GetComponent<EndingScreenController>();
         endCtrl.panel = panel.gameObject;
         endCtrl.statsText = statsText;
+        endCtrl.credits = credits;
     }
 
-    // Escape opens this; it's a plain UI overlay (no Time.timeScale changes) that just blocks
-    // raycasts to whatever's underneath, same approach as the ending screen.
+    // "Credits" - a single-view overlay (title, wrapped attribution text, Close). Auto-opened
+    // once by EndingScreenController on the first ever win; also reachable anytime via the
+    // Main Menu's Credits button. Content matches Assets/Audio/Attribution.txt - keep both in
+    // sync if audio sources change, since the Kevin MacLeod music track's CC-BY license
+    // requires this credit to be player-visible somewhere.
+    static CreditsController BuildCreditsOverlay(RectTransform canvasRt)
+    {
+        var panel = CreateImage("CreditsPanel", canvasRt, new Color(0, 0, 0, 0.75f));
+        StretchFull(panel);
+        panel.gameObject.SetActive(false);
+
+        var box = CreateImage("CreditsBox", panel.rectTransform, PanelBg);
+        box.sprite = roundedRectSprite;
+        box.type = Image.Type.Sliced;
+        box.rectTransform.anchorMin = box.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        box.rectTransform.sizeDelta = new Vector2(640, 460);
+        box.rectTransform.anchoredPosition = Vector2.zero;
+
+        var titleText = CreateText(box.rectTransform, "CreditsTitle", "Credits", 26, Gold, TextAlignmentOptions.Midline);
+        PinTopStretchCentered(titleText.rectTransform, 20, 36, 520);
+
+        var bodyText = CreateText(box.rectTransform, "CreditsBody", "", 16, Cream, TextAlignmentOptions.TopLeft);
+        bodyText.textWrappingMode = TextWrappingModes.Normal;
+        bodyText.text =
+            "0 Roulette Experience - Beta\n\n" +
+            "Music:\n" +
+            "\"Airport Lounge\" by Kevin MacLeod (incompetech.com)\n" +
+            "Licensed under Creative Commons: By Attribution 4.0\n" +
+            "creativecommons.org/licenses/by/4.0\n\n" +
+            "Sound Effects (CC0):\n" +
+            "Kenney (kenney.nl)\n" +
+            "Joao_Janz, SoundDesignForYou, Licorne_En_Fer (freesound.org)\n\n" +
+            "Thanks for playing!";
+        SetRect(bodyText.rectTransform, 30, 70, 580, 300);
+
+        var closeRt = CreateButton(box.rectTransform, "CreditsCloseButton", "Close", new Color(0.18f, 0.35f, 0.28f), out Button closeBtn, out Image closeImg, 18);
+        SetRect(closeRt.rect0, 240, 396, 160, 46);
+        closeImg.sprite = roundedRectSprite;
+        closeImg.type = Image.Type.Sliced;
+
+        var creditsGo = new GameObject("CreditsController", typeof(CreditsController));
+        var credits = creditsGo.GetComponent<CreditsController>();
+        credits.panel = panel.gameObject;
+        credits.closeButton = closeBtn;
+
+        return credits;
+    }
+
     // "How to Play" - a multi-page modal overlay. Content pages live in TutorialController;
     // this just builds the chrome (box, title, body, page indicator, Back/Next/X) and wires it up.
     // autoShowOnStart lets the caller decide whether this instance should pop itself open on
@@ -811,6 +884,8 @@ public static class RouletteSceneBuilder
         return tutorial;
     }
 
+    // Escape opens this; it's a plain UI overlay (no Time.timeScale changes) that just blocks
+    // raycasts to whatever's underneath, same approach as the ending screen.
     static void BuildPauseMenu(RectTransform canvasRt, TutorialController tutorial)
     {
         Color secondaryBtn = new Color(0.18f, 0.35f, 0.28f);
@@ -947,11 +1022,11 @@ public static class RouletteSceneBuilder
     // next time the scene is saved and reloaded, and the Image falls back to a plain rectangle.
     static Sprite CreateCircleSprite(int resolution)
     {
-        const string dir = "Assets/Editor/Generated";
+        const string dir = "Assets/GeneratedSprites";
         const string path = dir + "/WheelDomeCircle.png";
 
         if (!AssetDatabase.IsValidFolder(dir))
-            AssetDatabase.CreateFolder("Assets/Editor", "Generated");
+            AssetDatabase.CreateFolder("Assets", "GeneratedSprites");
 
         var tex = new Texture2D(resolution, resolution, TextureFormat.ARGB32, false);
         float radius = resolution / 2f;
@@ -985,11 +1060,11 @@ public static class RouletteSceneBuilder
     // red/black/green color - rounded to match the cells' own rounded corners.
     static Sprite CreateFrameSprite(int resolution, int borderPx, int cornerRadius)
     {
-        const string dir = "Assets/Editor/Generated";
+        const string dir = "Assets/GeneratedSprites";
         const string path = dir + "/CellFrame.png";
 
         if (!AssetDatabase.IsValidFolder(dir))
-            AssetDatabase.CreateFolder("Assets/Editor", "Generated");
+            AssetDatabase.CreateFolder("Assets", "GeneratedSprites");
 
         var tex = new Texture2D(resolution, resolution, TextureFormat.ARGB32, false);
         for (int y = 0; y < resolution; y++)
@@ -1032,11 +1107,11 @@ public static class RouletteSceneBuilder
     // own background so they read a little less like flat plastic buttons.
     static Sprite CreateRoundedRectSprite(int resolution, int cornerRadius)
     {
-        const string dir = "Assets/Editor/Generated";
+        const string dir = "Assets/GeneratedSprites";
         const string path = dir + "/RoundedRect.png";
 
         if (!AssetDatabase.IsValidFolder(dir))
-            AssetDatabase.CreateFolder("Assets/Editor", "Generated");
+            AssetDatabase.CreateFolder("Assets", "GeneratedSprites");
 
         var tex = new Texture2D(resolution, resolution, TextureFormat.ARGB32, false);
         for (int y = 0; y < resolution; y++)
@@ -1138,14 +1213,15 @@ public static class RouletteSceneBuilder
         return baseRing;
     }
 
-    // Gold outline overlay for marking a winning bet cell without covering up its own color -
+    // White outline overlay for marking a winning bet cell without covering up its own color -
     // starts hidden; BettingBoard just toggles it on/off instead of swapping the cell's fill.
+    // Gold was the original choice but blended in with the board's gold felt backing/trim.
     static Image AddHighlightOverlay(Image background, RectTransform cellRt)
     {
         background.sprite = roundedRectSprite;
         background.type = Image.Type.Sliced;
 
-        var overlay = CreateImage("WinHighlight", cellRt, Gold);
+        var overlay = CreateImage("WinHighlight", cellRt, Color.white);
         overlay.sprite = frameSprite;
         overlay.type = Image.Type.Sliced;
         overlay.raycastTarget = false;

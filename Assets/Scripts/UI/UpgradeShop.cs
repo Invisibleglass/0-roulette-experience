@@ -38,8 +38,15 @@ public class UpgradeShop : MonoBehaviour
         for (int i = 0; i < chipTokenRows.Length; i++)
         {
             int chipIndex = i; // capture for the closure
-            chipTokenRows[i].buyButton.onClick.AddListener(() => GameManager.Instance.TryBuyChipTokenUpgrade(chipIndex));
+            chipTokenRows[i].buyButton.onClick.AddListener(() => BuyAndPlayClick(() => GameManager.Instance.TryBuyChipTokenUpgrade(chipIndex)));
         }
+    }
+
+    // Buy buttons are already disabled when unaffordable, so this should basically always
+    // succeed, but only chime on an actual purchase rather than unconditionally on click.
+    static void BuyAndPlayClick(System.Func<bool> tryBuy)
+    {
+        if (tryBuy()) AudioManager.Instance?.PlayUiClick();
     }
 
     void OnEnable()
@@ -67,11 +74,11 @@ public class UpgradeShop : MonoBehaviour
             GameManager.Instance.OnStateChanged -= Refresh;
     }
 
-    void OnBuyZeroOdds() => GameManager.Instance.TryBuyZeroOddsUpgrade();
-    void OnBuyMultiplier() => GameManager.Instance.TryBuyMultiplierUpgrade();
-    void OnBuyChipCount() => GameManager.Instance.TryBuyChipCountUpgrade();
-    void OnBuySpinSpeed() => GameManager.Instance.TryBuySpinSpeedUpgrade();
-    void OnBuyHighRisk() => GameManager.Instance.TryBuyHighRiskUnlock();
+    void OnBuyZeroOdds() => BuyAndPlayClick(GameManager.Instance.TryBuyZeroOddsUpgrade);
+    void OnBuyMultiplier() => BuyAndPlayClick(GameManager.Instance.TryBuyMultiplierUpgrade);
+    void OnBuyChipCount() => BuyAndPlayClick(GameManager.Instance.TryBuyChipCountUpgrade);
+    void OnBuySpinSpeed() => BuyAndPlayClick(GameManager.Instance.TryBuySpinSpeedUpgrade);
+    void OnBuyHighRisk() => BuyAndPlayClick(GameManager.Instance.TryBuyHighRiskUnlock);
 
     void Refresh()
     {
