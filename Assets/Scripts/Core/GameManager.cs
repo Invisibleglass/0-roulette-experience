@@ -18,6 +18,21 @@ public class GameManager : MonoBehaviour
     public double[] tokenValues = { 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000 };
     public double[] tokenUpgradeCosts = { 50, 150, 400, 1000, 2500, 6000, 15000, 40000, 100000 };
 
+    [Header("Chip color per token-value tier (index-aligned with tokenValues), like real poker chip denominations")]
+    public Color[] chipTierColors =
+    {
+        new Color(0.92f, 0.92f, 0.90f), // $1 - white
+        new Color(0.75f, 0.75f, 0.75f), // $2 - light gray
+        new Color(0.75f, 0.15f, 0.15f), // $5 - red
+        new Color(0.15f, 0.35f, 0.75f), // $10 - blue
+        new Color(0.15f, 0.55f, 0.25f), // $25 - green
+        new Color(0.85f, 0.45f, 0.10f), // $50 - orange
+        new Color(0.12f, 0.12f, 0.12f), // $100 - black
+        new Color(0.45f, 0.15f, 0.55f), // $250 - purple
+        new Color(0.80f, 0.20f, 0.55f), // $500 - pink
+        new Color(0.85f, 0.70f, 0.15f), // $1000 - gold
+    };
+
     [Header("Zero-odds upgrade (probability of landing on 0 per level)")]
     public float[] zeroProbabilities = { 1f / 37f, 0.05f, 0.08f, 0.12f, 0.16f, 0.20f, 0.25f, 0.30f, 0.35f, 0.40f };
     public double[] zeroOddsUpgradeCosts = { 100, 300, 800, 2000, 5000, 12000, 30000, 70000, 150000 };
@@ -29,6 +44,17 @@ public class GameManager : MonoBehaviour
     [Header("Extra chips upgrade (additional simultaneous bets). Kept cheap for testing.")]
     public double[] chipCountUpgradeCosts = { 10, 30, 75, 150, 300 };
 
+    [Header("Ball speed upgrade (seconds for the ball to settle into a pocket - lower is faster)")]
+    public float[] spinDurations = { 3.0f, 2.6f, 2.2f, 1.9f, 1.6f, 1.35f, 1.1f, 0.9f, 0.75f };
+    public double[] spinSpeedUpgradeCosts = { 60, 200, 500, 1200, 3000, 7000, 16000, 40000 };
+
+    [Header("High Risk Table unlock - only purchasable once lifetime earnings reach the threshold")]
+    public double highRiskUnlockCost = 500;
+    public double highRiskUnlockEarningsThreshold = 1000;
+
+    [Header("High Risk Table payout - multiplies winnings on top of the standard table's own payout odds and win multiplier")]
+    public double highRiskPayoutMultiplier = 2.0;
+
     public double Currency { get; private set; }
     public int CurrentStreak { get; private set; }
     public int BestStreak { get; private set; }
@@ -38,12 +64,22 @@ public class GameManager : MonoBehaviour
     public int ZeroOddsLevel { get; private set; }
     public int MultiplierLevel { get; private set; }
     public int ChipCountLevel { get; private set; }
+    public int SpinSpeedLevel { get; private set; }
+
+    // Gross winnings ever earned (never reduced by spending), used purely to gate the High
+    // Risk Table unlock - a player who's earned and then spent $1000 should still qualify.
+    public double TotalCurrencyEarned { get; private set; }
+    public bool HighRiskUnlocked { get; private set; }
+    public bool HighRiskUnlockAvailable => !HighRiskUnlocked && TotalCurrencyEarned >= highRiskUnlockEarningsThreshold;
+
+    public bool HasSeenTutorial { get; private set; }
 
     int[] chipTokenLevels = new int[MaxChipSlots];
 
     public float CurrentZeroProbability => zeroProbabilities[ZeroOddsLevel];
     public double CurrentMultiplier => multipliers[MultiplierLevel];
     public int CurrentChipCount => 1 + ChipCountLevel; // the free base chip plus any purchased ones
+    public float CurrentSpinDuration => spinDurations[SpinSpeedLevel];
 
     public int GetChipTokenLevel(int chipIndex) => chipTokenLevels[chipIndex];
     public double GetChipTokenValue(int chipIndex) => tokenValues[Mathf.Clamp(chipTokenLevels[chipIndex], 0, tokenValues.Length - 1)];
@@ -72,6 +108,7 @@ public class GameManager : MonoBehaviour
     {
         TotalSpins++;
         Currency += winnings;
+        if (winnings > 0) TotalCurrencyEarned += winnings;
 
         if (result == 0)
             CurrentStreak++;
@@ -143,6 +180,61 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
+    public bool TryBuySpinSpeedUpgrade()
+    {
+        if (SpinSpeedLevel >= spinSpeedUpgradeCosts.Length) return false;
+        double cost = spinSpeedUpgradeCosts[SpinSpeedLevel];
+        if (Currency < cost) return false;
+        Currency -= cost;
+        SpinSpeedLevel++;
+        SaveState();
+        OnStateChanged?.Invoke();
+        return true;
+    }
+
+    // Not tied to save-reset - re-seeing the tutorial isn't "progress" the player would want
+    // to redo, so this stays true even after a Reset Save.
+    public void MarkTutorialSeen()
+    {
+        if (HasSeenTutorial) return;
+        HasSeenTutorial = true;
+        SaveState();
+    }
+
+    public bool TryBuyHighRiskUnlock()
+    {
+        if (!HighRiskUnlockAvailable) return false;
+        if (Currency < highRiskUnlockCost) return false;
+        Currency -= highRiskUnlockCost;
+        HighRiskUnlocked = true;
+        SaveState();
+        OnStateChanged?.Invoke();
+        return true;
+    }
+
+    // Lets a chip take real money off the balance at bet-placement time (the High Risk Table
+    // actually stakes currency, unlike the free tokens on the standard board).
+    public bool TrySpendCurrency(double amount)
+    {
+        if (amount <= 0) return true;
+        if (Currency < amount) return false;
+        Currency -= amount;
+        SaveState();
+        OnStateChanged?.Invoke();
+        return true;
+    }
+
+    // Refunds a stake (bet pulled back before spinning) or pays out a win. Does not count
+    // towards TotalCurrencyEarned on its own - RegisterSpinResult is what tracks that, since
+    // it already receives the high risk table's net payout as part of the spin's winnings.
+    public void AddCurrency(double amount)
+    {
+        if (amount == 0) return;
+        Currency += amount;
+        SaveState();
+        OnStateChanged?.Invoke();
+    }
+
     public void ResetProgress()
     {
         Currency = 0;
@@ -152,8 +244,11 @@ public class GameManager : MonoBehaviour
         ZeroOddsLevel = 0;
         MultiplierLevel = 0;
         ChipCountLevel = 0;
+        SpinSpeedLevel = 0;
         HasWon = false;
         TotalSpins = 0;
+        TotalCurrencyEarned = 0;
+        HighRiskUnlocked = false;
         recentResults.Clear();
         SaveSystem.DeleteSave();
         OnStateChanged?.Invoke();
@@ -170,8 +265,12 @@ public class GameManager : MonoBehaviour
         ZeroOddsLevel = Mathf.Clamp(data.zeroOddsLevel, 0, zeroProbabilities.Length - 1);
         MultiplierLevel = Mathf.Clamp(data.multiplierLevel, 0, multipliers.Length - 1);
         ChipCountLevel = Mathf.Clamp(data.chipCountLevel, 0, chipCountUpgradeCosts.Length);
+        SpinSpeedLevel = Mathf.Clamp(data.spinSpeedLevel, 0, spinDurations.Length - 1);
         HasWon = data.hasWon;
         TotalSpins = data.totalSpins;
+        TotalCurrencyEarned = data.totalCurrencyEarned;
+        HighRiskUnlocked = data.highRiskUnlocked;
+        HasSeenTutorial = data.hasSeenTutorial;
         recentResults.Clear();
         if (data.recentResults != null) recentResults.AddRange(data.recentResults);
 
@@ -183,7 +282,7 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    void SaveState()
+    public void SaveState()
     {
         SaveSystem.Save(new SaveData
         {
@@ -193,8 +292,12 @@ public class GameManager : MonoBehaviour
             zeroOddsLevel = ZeroOddsLevel,
             multiplierLevel = MultiplierLevel,
             chipCountLevel = ChipCountLevel,
+            spinSpeedLevel = SpinSpeedLevel,
             hasWon = HasWon,
             totalSpins = TotalSpins,
+            totalCurrencyEarned = TotalCurrencyEarned,
+            highRiskUnlocked = HighRiskUnlocked,
+            hasSeenTutorial = HasSeenTutorial,
             recentResults = new List<int>(recentResults),
             chipTokenLevels = (int[])chipTokenLevels.Clone()
         });

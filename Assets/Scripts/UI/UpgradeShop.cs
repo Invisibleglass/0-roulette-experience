@@ -11,6 +11,7 @@ public class UpgradeRowUI
     public TextMeshProUGUI valueText;
     public Button buyButton;
     public TextMeshProUGUI costText;
+    public Image progressFill;
 }
 
 public class UpgradeShop : MonoBehaviour
@@ -18,6 +19,8 @@ public class UpgradeShop : MonoBehaviour
     public UpgradeRowUI zeroOddsRow;
     public UpgradeRowUI multiplierRow;
     public UpgradeRowUI chipCountRow;
+    public UpgradeRowUI spinSpeedRow;
+    public UpgradeRowUI highRiskRow;
 
     // One row per chip slot (index-aligned with BettingBoard.Chips / BetChip.chipIndex).
     // Row 0 (the free base chip) is always visible; the rest stay hidden until that
@@ -29,6 +32,8 @@ public class UpgradeShop : MonoBehaviour
         zeroOddsRow.buyButton.onClick.AddListener(OnBuyZeroOdds);
         multiplierRow.buyButton.onClick.AddListener(OnBuyMultiplier);
         chipCountRow.buyButton.onClick.AddListener(OnBuyChipCount);
+        spinSpeedRow.buyButton.onClick.AddListener(OnBuySpinSpeed);
+        highRiskRow.buyButton.onClick.AddListener(OnBuyHighRisk);
 
         for (int i = 0; i < chipTokenRows.Length; i++)
         {
@@ -65,6 +70,8 @@ public class UpgradeShop : MonoBehaviour
     void OnBuyZeroOdds() => GameManager.Instance.TryBuyZeroOddsUpgrade();
     void OnBuyMultiplier() => GameManager.Instance.TryBuyMultiplierUpgrade();
     void OnBuyChipCount() => GameManager.Instance.TryBuyChipCountUpgrade();
+    void OnBuySpinSpeed() => GameManager.Instance.TryBuySpinSpeedUpgrade();
+    void OnBuyHighRisk() => GameManager.Instance.TryBuyHighRiskUnlock();
 
     void Refresh()
     {
@@ -74,17 +81,24 @@ public class UpgradeShop : MonoBehaviour
         SetRow(zeroOddsRow, "Zero Odds", $"{gm.CurrentZeroProbability * 100f:0.0}%",
             gm.ZeroOddsLevel < gm.zeroOddsUpgradeCosts.Length,
             gm.ZeroOddsLevel < gm.zeroOddsUpgradeCosts.Length ? gm.zeroOddsUpgradeCosts[gm.ZeroOddsLevel] : (double?)null,
-            gm.Currency);
+            gm.Currency, gm.ZeroOddsLevel, gm.zeroOddsUpgradeCosts.Length);
 
         SetRow(multiplierRow, "Win Multiplier", $"x{gm.CurrentMultiplier:0.00}",
             gm.MultiplierLevel < gm.multiplierUpgradeCosts.Length,
             gm.MultiplierLevel < gm.multiplierUpgradeCosts.Length ? gm.multiplierUpgradeCosts[gm.MultiplierLevel] : (double?)null,
-            gm.Currency);
+            gm.Currency, gm.MultiplierLevel, gm.multiplierUpgradeCosts.Length);
 
         SetRow(chipCountRow, "Extra Chips", $"{gm.CurrentChipCount} chip{(gm.CurrentChipCount == 1 ? "" : "s")}",
             gm.ChipCountLevel < gm.chipCountUpgradeCosts.Length,
             gm.ChipCountLevel < gm.chipCountUpgradeCosts.Length ? gm.chipCountUpgradeCosts[gm.ChipCountLevel] : (double?)null,
-            gm.Currency);
+            gm.Currency, gm.ChipCountLevel, gm.chipCountUpgradeCosts.Length);
+
+        SetRow(spinSpeedRow, "Ball Speed", $"{gm.CurrentSpinDuration:0.00}s",
+            gm.SpinSpeedLevel < gm.spinSpeedUpgradeCosts.Length,
+            gm.SpinSpeedLevel < gm.spinSpeedUpgradeCosts.Length ? gm.spinSpeedUpgradeCosts[gm.SpinSpeedLevel] : (double?)null,
+            gm.Currency, gm.SpinSpeedLevel, gm.spinSpeedUpgradeCosts.Length);
+
+        RefreshHighRiskRow(gm);
 
         for (int i = 0; i < chipTokenRows.Length; i++)
         {
@@ -96,14 +110,49 @@ public class UpgradeShop : MonoBehaviour
             int level = gm.GetChipTokenLevel(i);
             bool hasNextLevel = level < gm.tokenUpgradeCosts.Length;
             SetRow(row, $"Token #{i + 1} Value", $"${gm.GetChipTokenValue(i):N0}",
-                hasNextLevel, hasNextLevel ? gm.tokenUpgradeCosts[level] : (double?)null, gm.Currency);
+                hasNextLevel, hasNextLevel ? gm.tokenUpgradeCosts[level] : (double?)null, gm.Currency,
+                level, gm.tokenUpgradeCosts.Length);
         }
     }
 
-    void SetRow(UpgradeRowUI row, string title, string value, bool hasNextLevel, double? cost, double currency)
+    // Not a leveled upgrade like the others (just a one-time unlock gated on lifetime earnings),
+    // so it gets its own refresh logic instead of squeezing into SetRow's level/cost shape.
+    void RefreshHighRiskRow(GameManager gm)
+    {
+        var row = highRiskRow;
+        if (row.titleText != null) row.titleText.text = "High Risk Table";
+
+        if (gm.HighRiskUnlocked)
+        {
+            if (row.valueText != null) row.valueText.text = "Unlocked";
+            if (row.progressFill != null) row.progressFill.fillAmount = 1f;
+            if (row.costText != null) row.costText.text = "OWNED";
+            row.buyButton.interactable = false;
+            return;
+        }
+
+        double progress = gm.highRiskUnlockEarningsThreshold > 0
+            ? gm.TotalCurrencyEarned / gm.highRiskUnlockEarningsThreshold : 1;
+        if (row.progressFill != null) row.progressFill.fillAmount = Mathf.Clamp01((float)progress);
+
+        if (!gm.HighRiskUnlockAvailable)
+        {
+            if (row.valueText != null) row.valueText.text = "Locked";
+            if (row.costText != null) row.costText.text = $"Earn ${gm.highRiskUnlockEarningsThreshold:N0} total";
+            row.buyButton.interactable = false;
+            return;
+        }
+
+        if (row.valueText != null) row.valueText.text = "Ready!";
+        if (row.costText != null) row.costText.text = $"${gm.highRiskUnlockCost:N0}";
+        row.buyButton.interactable = gm.Currency >= gm.highRiskUnlockCost;
+    }
+
+    void SetRow(UpgradeRowUI row, string title, string value, bool hasNextLevel, double? cost, double currency, int level, int maxLevel)
     {
         if (row.titleText != null) row.titleText.text = title;
         if (row.valueText != null) row.valueText.text = value;
+        if (row.progressFill != null) row.progressFill.fillAmount = maxLevel > 0 ? (float)level / maxLevel : 1f;
 
         if (!hasNextLevel)
         {

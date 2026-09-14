@@ -12,8 +12,12 @@ public class SaveData
     public int zeroOddsLevel;
     public int multiplierLevel;
     public int chipCountLevel;
+    public int spinSpeedLevel;
     public bool hasWon;
     public int totalSpins;
+    public double totalCurrencyEarned;
+    public bool highRiskUnlocked;
+    public bool hasSeenTutorial;
     public List<int> recentResults = new List<int>();
     public int[] chipTokenLevels;
 }
