@@ -17,6 +17,8 @@ public class SaveData
     public int totalSpins;
     public double totalCurrencyEarned;
     public bool highRiskUnlocked;
+    public bool autoSpinUnlocked;
+    public int hiLoLevel;
     public bool hasSeenTutorial;
     public bool hasSeenCredits;
     public List<int> recentResults = new List<int>();

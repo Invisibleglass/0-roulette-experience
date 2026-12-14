@@ -17,9 +17,18 @@ public class PauseMenuController : MonoBehaviour
     public Button resetSaveButton;
     public Button howToPlayButton;
     public TutorialController tutorial;
+    public GuidedTutorialController guided; // when set, How to Play replays this instead of the text pages
+
+    static PauseMenuController current;
+
+    // True while the pause or settings overlay is up. The pause menu doesn't touch Time.timeScale,
+    // so anything that runs on its own (roulette's Auto Spin) checks this to hold still.
+    public static bool IsPaused =>
+        current != null && (current.pausePanel.activeSelf || current.settingsPanel.activeSelf);
 
     void Awake()
     {
+        current = this;
         resumeButton.onClick.AddListener(Resume);
         settingsButton.onClick.AddListener(OpenSettings);
         settingsBackButton.onClick.AddListener(CloseSettings);
@@ -79,6 +88,7 @@ public class PauseMenuController : MonoBehaviour
     void OpenTutorial()
     {
         pausePanel.SetActive(false);
-        tutorial.Open();
+        if (guided != null) guided.Begin();
+        else tutorial.Open();
     }
 }

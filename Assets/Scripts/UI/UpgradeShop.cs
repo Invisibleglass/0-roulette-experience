@@ -21,6 +21,7 @@ public class UpgradeShop : MonoBehaviour
     public UpgradeRowUI chipCountRow;
     public UpgradeRowUI spinSpeedRow;
     public UpgradeRowUI highRiskRow;
+    public UpgradeRowUI autoSpinRow;
 
     // One row per chip slot (index-aligned with BettingBoard.Chips / BetChip.chipIndex).
     // Row 0 (the free base chip) is always visible; the rest stay hidden until that
@@ -34,6 +35,7 @@ public class UpgradeShop : MonoBehaviour
         chipCountRow.buyButton.onClick.AddListener(OnBuyChipCount);
         spinSpeedRow.buyButton.onClick.AddListener(OnBuySpinSpeed);
         highRiskRow.buyButton.onClick.AddListener(OnBuyHighRisk);
+        autoSpinRow.buyButton.onClick.AddListener(OnBuyAutoSpin);
 
         for (int i = 0; i < chipTokenRows.Length; i++)
         {
@@ -79,6 +81,7 @@ public class UpgradeShop : MonoBehaviour
     void OnBuyChipCount() => BuyAndPlayClick(GameManager.Instance.TryBuyChipCountUpgrade);
     void OnBuySpinSpeed() => BuyAndPlayClick(GameManager.Instance.TryBuySpinSpeedUpgrade);
     void OnBuyHighRisk() => BuyAndPlayClick(GameManager.Instance.TryBuyHighRiskUnlock);
+    void OnBuyAutoSpin() => BuyAndPlayClick(GameManager.Instance.TryBuyAutoSpinUnlock);
 
     void Refresh()
     {
@@ -106,6 +109,7 @@ public class UpgradeShop : MonoBehaviour
             gm.Currency, gm.SpinSpeedLevel, gm.spinSpeedUpgradeCosts.Length);
 
         RefreshHighRiskRow(gm);
+        RefreshAutoSpinRow(gm);
 
         for (int i = 0; i < chipTokenRows.Length; i++)
         {
@@ -120,6 +124,26 @@ public class UpgradeShop : MonoBehaviour
                 hasNextLevel, hasNextLevel ? gm.tokenUpgradeCosts[level] : (double?)null, gm.Currency,
                 level, gm.tokenUpgradeCosts.Length);
         }
+    }
+
+    // One-time purchase: unlocks the Auto toggle and the Hi-Lo bonus game button next to SPIN.
+    void RefreshAutoSpinRow(GameManager gm)
+    {
+        var row = autoSpinRow;
+        row.titleText.text = "Auto Spin";
+        row.progressFill.fillAmount = gm.AutoSpinUnlocked ? 1f : 0f;
+
+        if (gm.AutoSpinUnlocked)
+        {
+            row.valueText.text = "Unlocked";
+            row.costText.text = "OWNED";
+            row.buyButton.interactable = false;
+            return;
+        }
+
+        row.valueText.text = "+ Hi-Lo";
+        row.costText.text = $"${gm.autoSpinUnlockCost:N0}";
+        row.buyButton.interactable = gm.Currency >= gm.autoSpinUnlockCost;
     }
 
     // Not a leveled upgrade like the others (just a one-time unlock gated on lifetime earnings),

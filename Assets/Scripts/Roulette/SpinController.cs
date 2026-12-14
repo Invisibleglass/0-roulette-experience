@@ -1,3 +1,4 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,18 +11,86 @@ public class SpinController : MonoBehaviour
     public Button spinButton;
     public TextMeshProUGUI resultText;
 
+    // These three only appear once Auto Spin has been bought in the shop.
+    public Button autoSpinButton;
+    public TextMeshProUGUI autoSpinLabel;
+    public Button hiLoButton;
+    public HiLoOverlayController hiLoOverlay;
+
+    bool autoOn;
+    Coroutine autoRoutine;
+
     void Awake()
     {
-        spinButton.onClick.AddListener(OnSpinClicked);
+        spinButton.onClick.AddListener(StartSpin);
+        autoSpinButton.onClick.AddListener(ToggleAuto);
+        hiLoButton.onClick.AddListener(() => hiLoOverlay.Open());
+    }
+
+    void OnEnable()
+    {
+        if (GameManager.Instance != null) GameManager.Instance.OnStateChanged += RefreshAutoUi;
     }
 
     void Start()
     {
-        if (GameManager.Instance != null && GameManager.Instance.HasWon)
-            SetSpinEnabled(false);
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.OnStateChanged -= RefreshAutoUi;
+            GameManager.Instance.OnStateChanged += RefreshAutoUi;
+            if (GameManager.Instance.HasWon) SetSpinEnabled(false);
+        }
+        RefreshAutoUi();
     }
 
-    void OnSpinClicked()
+    void OnDisable()
+    {
+        if (GameManager.Instance != null) GameManager.Instance.OnStateChanged -= RefreshAutoUi;
+    }
+
+    void RefreshAutoUi()
+    {
+        bool unlocked = GameManager.Instance != null && GameManager.Instance.AutoSpinUnlocked;
+        autoSpinButton.gameObject.SetActive(unlocked);
+        hiLoButton.gameObject.SetActive(unlocked);
+        if (!unlocked && autoOn) SetAuto(false);
+    }
+
+    void ToggleAuto() => SetAuto(!autoOn);
+
+    void SetAuto(bool on)
+    {
+        autoOn = on;
+        if (autoSpinLabel != null) autoSpinLabel.text = on ? "Auto: ON" : "Auto: OFF";
+
+        if (autoRoutine != null) StopCoroutine(autoRoutine);
+        autoRoutine = on ? StartCoroutine(AutoLoop()) : null;
+    }
+
+    // Keeps spinning on its own. Waits out an in-progress spin and any open pause/settings menu,
+    // and stops by itself once the game is won (SpinController locks spinning at that point).
+    IEnumerator AutoLoop()
+    {
+        while (autoOn)
+        {
+            var gm = GameManager.Instance;
+            if (gm == null || gm.HasWon) break;
+
+            yield return new WaitUntil(() => !wheelSpinner.IsSpinning && !PauseMenuController.IsPaused);
+            yield return new WaitForSeconds(gm.autoSpinDelay);
+
+            if (!autoOn || gm.HasWon) break;
+            if (wheelSpinner.IsSpinning || PauseMenuController.IsPaused) continue;
+
+            StartSpin();
+            yield return null;
+        }
+        autoRoutine = null;
+        autoOn = false;
+        if (autoSpinLabel != null) autoSpinLabel.text = "Auto: OFF";
+    }
+
+    void StartSpin()
     {
         if (wheelSpinner.IsSpinning) return;
         var gm = GameManager.Instance;
@@ -31,7 +100,7 @@ public class SpinController : MonoBehaviour
         bettingBoard.ClearHighlights();
         highRiskBoard?.ClearHighlights();
         if (resultText != null) resultText.text = "Spinning...";
-        AudioManager.Instance?.PlaySpin();
+        AudioManager.Instance?.PlaySpin(gm.CurrentSpinDuration);
 
         int result = RouletteEngine.ResolveSpin(gm.CurrentZeroProbability);
 
@@ -40,6 +109,7 @@ public class SpinController : MonoBehaviour
 
     void OnSpinComplete(int result)
     {
+        AudioManager.Instance?.StopSpin();
         var gm = GameManager.Instance;
         double totalWinnings = 0;
         int betsPlaced = 0;

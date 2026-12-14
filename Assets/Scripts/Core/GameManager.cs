@@ -34,7 +34,9 @@ public class GameManager : MonoBehaviour
     };
 
     [Header("Zero-odds upgrade (probability of landing on 0 per level)")]
-    public float[] zeroProbabilities = { 1f / 37f, 0.05f, 0.08f, 0.12f, 0.16f, 0.20f, 0.25f, 0.30f, 0.35f, 0.40f };
+    // Top level is ~95% per spin, which makes a 10-in-a-row a ~60% shot per attempt (0.95^10) instead of
+    // the old 40% cap's ~0.01%. Each step is still a noticeable jump, so every upgrade feels meaningful.
+    public float[] zeroProbabilities = { 1f / 37f, 0.10f, 0.20f, 0.32f, 0.45f, 0.58f, 0.70f, 0.80f, 0.88f, 0.95f };
     public double[] zeroOddsUpgradeCosts = { 100, 300, 800, 2000, 5000, 12000, 30000, 70000, 150000 };
 
     [Header("Win multiplier upgrade (applied to all bet winnings)")]
@@ -55,6 +57,13 @@ public class GameManager : MonoBehaviour
     [Header("High Risk Table payout - multiplies winnings on top of the standard table's own payout odds and win multiplier")]
     public double highRiskPayoutMultiplier = 2.0;
 
+    [Header("Auto Spin unlock (one-time purchase). Buying it also unlocks the Hi-Lo bonus game button.")]
+    public double autoSpinUnlockCost = 2500;
+    public float autoSpinDelay = 0.6f; // pause between automatic spins
+
+    [Header("Hi-Lo bonus game (opened from roulette once Auto Spin is unlocked). Pays into the roulette balance.")]
+    public double hiLoBasePayout = 25;  // per correct guess at payout level 0; each 10-in-a-row adds +1x of this, then the win multiplier applies
+
     public double Currency { get; private set; }
     public int CurrentStreak { get; private set; }
     public int BestStreak { get; private set; }
@@ -70,6 +79,8 @@ public class GameManager : MonoBehaviour
     // Risk Table unlock - a player who's earned and then spent $1000 should still qualify.
     public double TotalCurrencyEarned { get; private set; }
     public bool HighRiskUnlocked { get; private set; }
+    public bool AutoSpinUnlocked { get; private set; }
+    public int HiLoLevel { get; private set; } // times the Hi-Lo bonus game has been cleared with 10 correct guesses in a row
     public bool HighRiskUnlockAvailable => !HighRiskUnlocked && TotalCurrencyEarned >= highRiskUnlockEarningsThreshold;
 
     public bool HasSeenTutorial { get; private set; }
@@ -90,6 +101,9 @@ public class GameManager : MonoBehaviour
 
     public event Action OnStateChanged;
     public event Action<int> OnGameWon;
+
+    // Fired by ResetProgress so other games' managers (SlotsManager) can reset their own live state.
+    public event Action OnProgressReset;
 
     void Awake()
     {
@@ -223,6 +237,37 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
+    public bool TryBuyAutoSpinUnlock()
+    {
+        if (AutoSpinUnlocked) return false;
+        if (Currency < autoSpinUnlockCost) return false;
+        Currency -= autoSpinUnlockCost;
+        AutoSpinUnlocked = true;
+        SaveState();
+        OnStateChanged?.Invoke();
+        return true;
+    }
+
+    // Money earned outside a roulette spin (the Hi-Lo bonus game). Unlike AddCurrency this counts
+    // as lifetime earnings, so it also helps toward the High Risk Table's earnings threshold.
+    public void AwardBonus(double amount)
+    {
+        if (amount <= 0) return;
+        Currency += amount;
+        TotalCurrencyEarned += amount;
+        SaveState();
+        OnStateChanged?.Invoke();
+    }
+
+    // The Hi-Lo bonus game's only progression: every 10 correct guesses in a row permanently
+    // raises what it pays. (Its odds never change - the cards are a plain fair draw.)
+    public void RaiseHiLoLevel()
+    {
+        HiLoLevel++;
+        SaveState();
+        OnStateChanged?.Invoke();
+    }
+
     // Lets a chip take real money off the balance at bet-placement time (the High Risk Table
     // actually stakes currency, unlike the free tokens on the standard board).
     public bool TrySpendCurrency(double amount)
@@ -260,8 +305,12 @@ public class GameManager : MonoBehaviour
         TotalSpins = 0;
         TotalCurrencyEarned = 0;
         HighRiskUnlocked = false;
+        AutoSpinUnlocked = false;
+        HiLoLevel = 0;
         recentResults.Clear();
         SaveSystem.DeleteSave();
+        SlotsManager.ResetSaveFile();
+        OnProgressReset?.Invoke();
         OnStateChanged?.Invoke();
     }
 
@@ -281,6 +330,8 @@ public class GameManager : MonoBehaviour
         TotalSpins = data.totalSpins;
         TotalCurrencyEarned = data.totalCurrencyEarned;
         HighRiskUnlocked = data.highRiskUnlocked;
+        AutoSpinUnlocked = data.autoSpinUnlocked;
+        HiLoLevel = Mathf.Max(0, data.hiLoLevel);
         HasSeenTutorial = data.hasSeenTutorial;
         HasSeenCredits = data.hasSeenCredits;
         recentResults.Clear();
@@ -309,6 +360,8 @@ public class GameManager : MonoBehaviour
             totalSpins = TotalSpins,
             totalCurrencyEarned = TotalCurrencyEarned,
             highRiskUnlocked = HighRiskUnlocked,
+            autoSpinUnlocked = AutoSpinUnlocked,
+            hiLoLevel = HiLoLevel,
             hasSeenTutorial = HasSeenTutorial,
             hasSeenCredits = HasSeenCredits,
             recentResults = new List<int>(recentResults),

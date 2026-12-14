@@ -12,22 +12,44 @@ public static class RouletteSceneBuilder
 {
     const string ScenePath = "Assets/Scenes/RouletteMain.unity";
 
-    static TMP_FontAsset defaultFont;
-    static Sprite roundSprite;
-    static Sprite bigCircleSprite;
-    static Sprite frameSprite;
-    static Sprite roundedRectSprite;
-    static readonly Color Felt = new Color(0.043f, 0.235f, 0.153f);
-    static readonly Color PanelBg = new Color(0.075f, 0.227f, 0.169f);
-    static readonly Color Gold = new Color(0.88f, 0.72f, 0.30f);
-    static readonly Color Cream = new Color(0.95f, 0.92f, 0.84f);
-    static readonly Color RedCell = new Color(0.69f, 0.17f, 0.15f);
-    static readonly Color BlackCell = new Color(0.10f, 0.10f, 0.10f);
-    static readonly Color GreenCell = new Color(0.05f, 0.48f, 0.27f);
-    static readonly Color OutsideCell = new Color(0.16f, 0.16f, 0.16f);
-    static readonly Color Wood = new Color(0.42f, 0.27f, 0.14f);
-    static readonly Color GoldDark = new Color(0.58f, 0.46f, 0.16f);
-    static readonly Color Silver = new Color(0.75f, 0.75f, 0.78f);
+    internal static TMP_FontAsset defaultFont;
+    internal static Sprite roundSprite;
+    internal static Sprite bigCircleSprite;
+    internal static Sprite frameSprite;
+    internal static Sprite roundedRectSprite;
+    internal static readonly Color Felt = new Color(0.043f, 0.235f, 0.153f);
+    internal static readonly Color PanelBg = new Color(0.075f, 0.227f, 0.169f);
+    internal static readonly Color Gold = new Color(0.88f, 0.72f, 0.30f);
+    internal static readonly Color Cream = new Color(0.95f, 0.92f, 0.84f);
+    internal static readonly Color RedCell = new Color(0.69f, 0.17f, 0.15f);
+    internal static readonly Color BlackCell = new Color(0.10f, 0.10f, 0.10f);
+    internal static readonly Color GreenCell = new Color(0.05f, 0.48f, 0.27f);
+    internal static readonly Color OutsideCell = new Color(0.16f, 0.16f, 0.16f);
+    internal static readonly Color Wood = new Color(0.42f, 0.27f, 0.14f);
+    internal static readonly Color GoldDark = new Color(0.58f, 0.46f, 0.16f);
+    internal static readonly Color Silver = new Color(0.75f, 0.75f, 0.78f);
+
+    // Font + generated-sprite setup shared with SlotsSceneBuilder, which reuses this file's UI
+    // helpers instead of carrying a third copy of them. Returns false (after telling the user)
+    // if TextMeshPro's essential resources haven't been imported yet.
+    internal static bool InitSharedAssets()
+    {
+        defaultFont = TMP_Settings.defaultFontAsset;
+        if (defaultFont == null)
+        {
+            EditorUtility.DisplayDialog(
+                "Roulette Scene Builder",
+                "TextMeshPro's essential resources aren't imported into this project yet.\n\n" +
+                "Go to Window > TextMeshPro > Import TMP Essential Resources, click Import, then run this again.",
+                "OK");
+            return false;
+        }
+        roundSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+        bigCircleSprite = CreateCircleSprite(256);
+        frameSprite = CreateFrameSprite(64, 8, 8);
+        roundedRectSprite = CreateRoundedRectSprite(64, 8);
+        return true;
+    }
 
     [MenuItem("Roulette/Build Main Scene")]
     public static void BuildScene()
@@ -41,20 +63,7 @@ public static class RouletteSceneBuilder
             if (!overwrite) return;
         }
 
-        defaultFont = TMP_Settings.defaultFontAsset;
-        if (defaultFont == null)
-        {
-            EditorUtility.DisplayDialog(
-                "Roulette Scene Builder",
-                "TextMeshPro's essential resources aren't imported into this project yet.\n\n" +
-                "Go to Window > TextMeshPro > Import TMP Essential Resources, click Import, then run this again.",
-                "OK");
-            return;
-        }
-        roundSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
-        bigCircleSprite = CreateCircleSprite(256);
-        frameSprite = CreateFrameSprite(64, 8, 8);
-        roundedRectSprite = CreateRoundedRectSprite(64, 8);
+        if (!InitSharedAssets()) return;
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -132,10 +141,10 @@ public static class RouletteSceneBuilder
         shopPanel.offsetMax = new Vector2(-20, -20);
 
         BuildLeftPanel(leftPanel, gm, out WheelSpinner wheelSpinner, out TextMeshProUGUI resultText, out Button spinButton,
-            out HistorySlotUI[] historySlots);
+            out HistorySlotUI[] historySlots, out Button autoSpinButton, out TextMeshProUGUI autoSpinLabel, out Button hiLoButton);
 
         BuildShopPanel(shopPanel, out UpgradeRowUI zeroRow, out UpgradeRowUI multRow, out UpgradeRowUI chipCountRow,
-            out UpgradeRowUI spinSpeedRow, out UpgradeRowUI highRiskRow, out UpgradeRowUI[] chipTokenRows);
+            out UpgradeRowUI spinSpeedRow, out UpgradeRowUI highRiskRow, out UpgradeRowUI autoSpinRow, out UpgradeRowUI[] chipTokenRows);
 
         // --- Board panel: the standard board on top, the High Risk Table stacked directly
         // below it (previously these overlapped behind a tab switcher - now both are always
@@ -169,6 +178,12 @@ public static class RouletteSceneBuilder
         spinCtrl.highRiskBoard = highRiskBoard;
         spinCtrl.spinButton = spinButton;
         spinCtrl.resultText = resultText;
+        spinCtrl.autoSpinButton = autoSpinButton;
+        spinCtrl.autoSpinLabel = autoSpinLabel;
+        spinCtrl.hiLoButton = hiLoButton;
+        // Built here (after the roulette screen, before the win screen/credits/pause menu) so it sits
+        // above the board but below those. It covers everything under the top bar and nothing else.
+        spinCtrl.hiLoOverlay = BuildHiLoOverlay(canvasRt);
 
         // --- Wire HUD ---
         var hudGo = new GameObject("HUD", typeof(HUDController));
@@ -187,6 +202,7 @@ public static class RouletteSceneBuilder
         shop.chipCountRow = chipCountRow;
         shop.spinSpeedRow = spinSpeedRow;
         shop.highRiskRow = highRiskRow;
+        shop.autoSpinRow = autoSpinRow;
         shop.chipTokenRows = chipTokenRows;
 
         // --- Wire chip unlock controller ---
@@ -204,13 +220,28 @@ public static class RouletteSceneBuilder
 
         // --- Ending screen ---
         BuildEndingScreen(canvasRt, gm, credits);
+        // Built before the win screen so it could be wired in, which left it drawing underneath
+        // that screen's dark overlay - move it on top so the first-win credits are actually visible.
+        credits.panel.transform.SetAsLastSibling();
 
-        // --- How to Play overlay (reopened manually from the pause menu - the Main Menu's
-        // copy is the one that auto-shows on a player's first ever launch) ---
+        // --- Text "How to Play" pages (opened from the Main Menu; this copy is never auto-shown) ---
         var tutorial = BuildTutorialOverlay(canvasRt, autoShowOnStart: false);
 
+        // --- Interactive first-run tutorial: runs automatically the first time roulette is
+        // entered, and is replayed from the pause menu's How to Play. Outlines are children of the
+        // things they point at; the three region groups let it lock everything but the current task. ---
+        var guided = BuildGuidedTutorial(canvasRt, TutorialSet.Roulette);
+        guided.board = board;
+        guided.chipHighlight = AddTutorialHighlight((RectTransform)board.Chips[0].transform);
+        guided.boardHighlight = AddTutorialHighlight(standardRoot);
+        guided.spinHighlight = AddTutorialHighlight(spinButton.GetComponent<RectTransform>());
+        guided.shopHighlight = AddTutorialHighlight(shopPanel);
+        guided.boardGroup = AddRegionGroup(boardPanel.gameObject);
+        guided.spinGroup = AddRegionGroup(spinButton.gameObject);
+        guided.shopGroup = AddRegionGroup(shopPanel.gameObject);
+
         // --- Pause menu (Escape) ---
-        BuildPauseMenu(canvasRt, tutorial);
+        BuildPauseMenu(canvasRt, tutorial, guided);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath, false);
@@ -222,12 +253,14 @@ public static class RouletteSceneBuilder
     // survives - this one just needs to exist here too so audio works if this scene loads first
     // (e.g. entering Play mode directly on it). Clip paths are shared with MainMenuSceneBuilder's
     // copy of this same function.
-    static void BuildAudioManager()
+    internal static void BuildAudioManager()
     {
         var audioGo = new GameObject("AudioManager", typeof(AudioManager));
         var audio = audioGo.GetComponent<AudioManager>();
         audio.musicSource = audioGo.AddComponent<AudioSource>();
         audio.sfxSource = audioGo.AddComponent<AudioSource>();
+        audio.spinSource = audioGo.AddComponent<AudioSource>();
+        audio.spinSource.playOnAwake = false;
         audio.musicSource.playOnAwake = false;
         audio.sfxSource.playOnAwake = false;
 
@@ -240,8 +273,9 @@ public static class RouletteSceneBuilder
         audio.victoryClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/victory_fanfare.mp3");
     }
 
-    static void BuildLeftPanel(RectTransform leftPanel, GameManager gm, out WheelSpinner wheelSpinner,
-        out TextMeshProUGUI resultText, out Button spinButton, out HistorySlotUI[] historySlots)
+    internal static void BuildLeftPanel(RectTransform leftPanel, GameManager gm, out WheelSpinner wheelSpinner,
+        out TextMeshProUGUI resultText, out Button spinButton, out HistorySlotUI[] historySlots,
+        out Button autoSpinButton, out TextMeshProUGUI autoSpinLabel, out Button hiLoButton)
     {
         float y = 0;
 
@@ -288,21 +322,33 @@ public static class RouletteSceneBuilder
         y += histSlotSize + 16;
 
         var spinRt = CreateButton(leftPanel, "SpinButton", "SPIN", Gold, out spinButton, out var spinImg, 26);
-        PinTopStretchCentered(spinRt.rect0, y, 60, 220);
+        PinTopStretchCentered(spinRt.rect0, y, 60, 200);
         spinRt.label.color = new Color(0.15f, 0.1f, 0.02f);
+
+        // Flank SPIN with the two buttons that Auto Spin unlocks (hidden until it's bought).
+        var secondary = new Color(0.18f, 0.35f, 0.28f);
+        var autoRt = CreateButton(leftPanel, "AutoSpinButton", "Auto: OFF", secondary, out autoSpinButton, out var autoImg, 18);
+        SetRect(autoRt.rect0, 20, y, 140, 60);
+        autoImg.sprite = roundedRectSprite;
+        autoImg.type = Image.Type.Sliced;
+        autoSpinLabel = autoRt.label;
+
+        var hiLoRt = CreateButton(leftPanel, "HiLoButton", "Hi-Lo", secondary, out hiLoButton, out var hiLoImg, 20);
+        SetRect(hiLoRt.rect0, 380, y, 140, 60);
+        hiLoImg.sprite = roundedRectSprite;
+        hiLoImg.type = Image.Type.Sliced;
         y += 60 + 20;
     }
 
-    static void BuildShopPanel(RectTransform shopPanel, out UpgradeRowUI zeroRow,
-        out UpgradeRowUI multRow, out UpgradeRowUI chipCountRow, out UpgradeRowUI spinSpeedRow,
-        out UpgradeRowUI highRiskRow, out UpgradeRowUI[] chipTokenRows)
+    // The "Upgrades" title plus a scrolling list under it: Viewport (clips) + Content (auto-stacks rows
+    // via VerticalLayoutGroup, grows via ContentSizeFitter) driven by a ScrollRect, filling the rest of
+    // the panel. Returns the Content transform that upgrade rows get parented to. Shared by the roulette
+    // and slots shops.
+    internal static RectTransform BuildScrollingShopList(RectTransform shopPanel)
     {
         var shopTitle = CreateText(shopPanel, "ShopTitle", "Upgrades", 22, Gold, TextAlignmentOptions.MidlineLeft);
         PinTopStretch(shopTitle.rectTransform, 0, 30, 0);
 
-        // Scrolling upgrades list: Viewport (clips) + Content (auto-stacks rows via
-        // VerticalLayoutGroup, grows via ContentSizeFitter) driven by a ScrollRect.
-        // Fills the rest of the panel below the title.
         var scrollGo = new GameObject("ShopScrollView", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
         var scrollRt = (RectTransform)scrollGo.transform;
         scrollRt.SetParent(shopPanel, false);
@@ -346,12 +392,21 @@ public static class RouletteSceneBuilder
 
         scrollRect.viewport = viewportRt;
         scrollRect.content = contentRt;
+        return contentRt;
+    }
+
+    internal static void BuildShopPanel(RectTransform shopPanel, out UpgradeRowUI zeroRow,
+        out UpgradeRowUI multRow, out UpgradeRowUI chipCountRow, out UpgradeRowUI spinSpeedRow,
+        out UpgradeRowUI highRiskRow, out UpgradeRowUI autoSpinRow, out UpgradeRowUI[] chipTokenRows)
+    {
+        var contentRt = BuildScrollingShopList(shopPanel);
 
         zeroRow = BuildUpgradeRow(contentRt, "ZeroOddsUpgradeRow", "Zero Odds", GreenCell);
         multRow = BuildUpgradeRow(contentRt, "MultiplierUpgradeRow", "Win Multiplier", Gold);
         chipCountRow = BuildUpgradeRow(contentRt, "ChipCountUpgradeRow", "Extra Chips", Silver);
         spinSpeedRow = BuildUpgradeRow(contentRt, "SpinSpeedUpgradeRow", "Ball Speed", new Color(0.25f, 0.55f, 0.85f));
         highRiskRow = BuildUpgradeRow(contentRt, "HighRiskUpgradeRow", "High Risk Table", new Color(0.55f, 0.08f, 0.08f));
+        autoSpinRow = BuildUpgradeRow(contentRt, "AutoSpinUpgradeRow", "Auto Spin", new Color(0.35f, 0.7f, 0.55f));
 
         chipTokenRows = new UpgradeRowUI[GameManager.MaxChipSlots];
         for (int i = 0; i < GameManager.MaxChipSlots; i++)
@@ -361,7 +416,7 @@ public static class RouletteSceneBuilder
     // Two-line layout (title+value on top, cost+buy below) since the shop column is narrower than the board,
     // plus a thin progress bar between them showing how far into this upgrade's levels the player is.
     // Labels use TMP auto-sizing so they render as large as will fit without wrapping/overflowing.
-    static UpgradeRowUI BuildUpgradeRow(RectTransform parent, string name, string title, Color accentColor)
+    internal static UpgradeRowUI BuildUpgradeRow(RectTransform parent, string name, string title, Color accentColor)
     {
         float h = 92;
         var row = CreateImage(name, parent, new Color(1, 1, 1, 0.04f));
@@ -412,14 +467,14 @@ public static class RouletteSceneBuilder
         return new UpgradeRowUI { rowObject = row.gameObject, titleText = titleText, valueText = valueText, costText = costText, buyButton = buyBtn, progressFill = progressFill };
     }
 
-    static void SetAutoSize(TextMeshProUGUI text, float min, float max)
+    internal static void SetAutoSize(TextMeshProUGUI text, float min, float max)
     {
         text.enableAutoSizing = true;
         text.fontSizeMin = min;
         text.fontSizeMax = max;
     }
 
-    static WheelSpinner BuildWheelVisual(RectTransform container)
+    internal static WheelSpinner BuildWheelVisual(RectTransform container)
     {
         const float pocketRadius = 175f;
         const float ballOuterRadius = 200f;
@@ -533,7 +588,7 @@ public static class RouletteSceneBuilder
     // Builds the shared board layout (zero + 13x3 number/column grid + dozens + outside bets +
     // felt backing) into any container. Used for both the free standard board and the High Risk
     // Table, which differ only in their chip tray (built separately by each caller).
-    static void BuildBoardCells(RectTransform container, string heading, out BettingBoard board,
+    internal static void BuildBoardCells(RectTransform container, string heading, out BettingBoard board,
         out float trayY, out float zeroWidth, out float gap, out float outsideWidth, out TextMeshProUGUI titleText)
     {
         var boardGo = new GameObject("BettingBoard", typeof(BettingBoard));
@@ -662,7 +717,7 @@ public static class RouletteSceneBuilder
     // Chip tray: one free base chip plus slots for every purchasable extra chip, revealed as
     // they're bought. GameManager.MaxChipSlots is the single source of truth for this count
     // (also sizes chipCountUpgradeCosts and the shop's per-chip rows).
-    static void BuildBettingBoard(RectTransform container, RectTransform canvasRt, out BettingBoard board, out GameObject[] additionalChips)
+    internal static void BuildBettingBoard(RectTransform container, RectTransform canvasRt, out BettingBoard board, out GameObject[] additionalChips)
     {
         BuildBoardCells(container, "Betting Board", out board, out float trayY, out float zeroWidth, out float gap, out float outsideWidth, out _);
 
@@ -714,7 +769,7 @@ public static class RouletteSceneBuilder
     // The High Risk Table: same board layout, but a single chip whose stake is a player-typed
     // dollar amount instead of a fixed free token, and which actually deducts/refunds/pays out
     // real currency (see HighRiskChip).
-    static void BuildHighRiskBoard(RectTransform container, RectTransform canvasRt, out BettingBoard board, out HighRiskChip chip, out TMP_InputField amountInput, out TextMeshProUGUI titleText)
+    internal static void BuildHighRiskBoard(RectTransform container, RectTransform canvasRt, out BettingBoard board, out HighRiskChip chip, out TMP_InputField amountInput, out TextMeshProUGUI titleText)
     {
         BuildBoardCells(container, "High Risk Table", out board, out float trayY, out float zeroWidth, out float gap, out float outsideWidth, out titleText);
 
@@ -752,7 +807,135 @@ public static class RouletteSceneBuilder
         chip.amountInput = amountInput;
     }
 
-    static void BuildEndingScreen(RectTransform canvasRt, GameManager gm, CreditsController credits)
+    // Hi-Lo bonus game: a compact drawer that slides up from the bottom of the screen (opened by the
+    // Hi-Lo button that Auto Spin unlocks, in both roulette and the slot machine). It's only 250px
+    // tall and 1200px wide, centered, so the game underneath stays visible and running above it -
+    // the wheel/reels, the result text, and the top bar with the game's own streak. Layout is
+    // relative to the drawer's center (y up is positive). HiLoOverlayController animates the slide.
+    internal const float HiLoDrawerHeight = 250f;
+
+    internal static HiLoOverlayController BuildHiLoOverlay(RectTransform canvasRt)
+    {
+        var softText = new Color(0.75f, 0.85f, 0.8f);
+
+        var panel = CreateImage("HiLoPanel", canvasRt, new Color(PanelBg.r, PanelBg.g, PanelBg.b, 0.98f));
+        panel.sprite = roundedRectSprite;
+        panel.type = Image.Type.Sliced;
+        var p = panel.rectTransform;
+        p.anchorMin = p.anchorMax = new Vector2(0.5f, 0f); // bottom-center of the screen
+        p.pivot = new Vector2(0.5f, 0f);
+        p.sizeDelta = new Vector2(1200, HiLoDrawerHeight);
+        p.anchoredPosition = Vector2.zero; // the "open" position; the controller slides it off-screen to hide
+
+        var outline = CreateImage("Outline", p, Gold);
+        outline.sprite = frameSprite;
+        outline.type = Image.Type.Sliced;
+        outline.raycastTarget = false;
+        StretchFull(outline.rectTransform);
+
+        var heading = CreateText(p, "Heading", "HI-LO", 30, Gold, TextAlignmentOptions.MidlineLeft);
+        PlaceCentered(heading.rectTransform, -500, 92, 180, 40);
+
+        // The host game's own streak, repeated here for the same reason as the top bar: Auto Spin is
+        // still running behind this and the player shouldn't have to look away to follow it.
+        var hostStreak = CreateText(p, "HostStreakText", "Roulette streak: 0 / 10", 22, Gold, TextAlignmentOptions.Midline);
+        PlaceCentered(hostStreak.rectTransform, -150, 92, 400, 34);
+        var hostExtra = CreateText(p, "HostExtraText", "Last spin: -", 20, Cream, TextAlignmentOptions.Midline);
+        PlaceCentered(hostExtra.rectTransform, 230, 92, 320, 34);
+
+        var closeRt = CreateButton(p, "HiLoCloseButton", "Close", new Color(0.18f, 0.35f, 0.28f), out Button closeBtn, out Image closeImg, 18);
+        PlaceCentered(closeRt.rect0, 505, 92, 150, 44);
+        closeImg.sprite = roundedRectSprite;
+        closeImg.type = Image.Type.Sliced;
+
+        var currentCard = BuildCard(p, "CurrentCard", -465, -8, 96, 134);
+        var nextCard = BuildCard(p, "NextCard", -345, -8, 96, 134);
+        var currentCaption = CreateText(p, "CurrentCaption", "CURRENT", 12, softText, TextAlignmentOptions.Midline);
+        PlaceCentered(currentCaption.rectTransform, -465, -86, 110, 18);
+        var nextCaption = CreateText(p, "NextCaption", "NEXT", 12, softText, TextAlignmentOptions.Midline);
+        PlaceCentered(nextCaption.rectTransform, -345, -86, 110, 18);
+
+        var higherRt = CreateButton(p, "HigherButton", "HIGHER", GreenCell, out Button higherBtn, out Image higherImg, 24);
+        PlaceCentered(higherRt.rect0, -165, 22, 190, 52);
+        higherImg.sprite = roundedRectSprite;
+        higherImg.type = Image.Type.Sliced;
+
+        var lowerRt = CreateButton(p, "LowerButton", "LOWER", RedCell, out Button lowerBtn, out Image lowerImg, 24);
+        PlaceCentered(lowerRt.rect0, -165, -42, 190, 52);
+        lowerImg.sprite = roundedRectSprite;
+        lowerImg.type = Image.Type.Sliced;
+
+        var resultText = CreateText(p, "ResultText", "Higher or lower?", 22, Cream, TextAlignmentOptions.Midline);
+        PlaceCentered(resultText.rectTransform, 250, 30, 640, 40);
+
+        var runText = CreateText(p, "RunText", "Run: 0", 18, softText, TextAlignmentOptions.Midline);
+        PlaceCentered(runText.rectTransform, 250, -4, 640, 26);
+
+        const int pipCount = 10;
+        var pips = new Image[pipCount];
+        for (int i = 0; i < pipCount; i++)
+        {
+            var pip = CreateImage($"RunPip_{i}", p, new Color(1f, 1f, 1f, 0.12f));
+            pip.sprite = bigCircleSprite;
+            PlaceCentered(pip.rectTransform, 250 + (i - 4.5f) * 30f, -38, 22, 22);
+            pips[i] = pip;
+        }
+
+        var payoutText = CreateText(p, "PayoutText", "", 14, softText, TextAlignmentOptions.Midline);
+        payoutText.textWrappingMode = TextWrappingModes.Normal;
+        PlaceCentered(payoutText.rectTransform, 250, -84, 640, 40);
+
+        var controllerGo = new GameObject("HiLoOverlayController", typeof(HiLoOverlayController));
+        var controller = controllerGo.GetComponent<HiLoOverlayController>();
+        controller.panel = panel.gameObject;
+        controller.closeButton = closeBtn;
+        controller.currentCard = currentCard;
+        controller.nextCard = nextCard;
+        controller.higherButton = higherBtn;
+        controller.lowerButton = lowerBtn;
+        controller.resultText = resultText;
+        controller.payoutText = payoutText;
+        controller.rouletteStreakText = hostStreak;
+        controller.lastSpinText = hostExtra;
+        controller.runText = runText;
+        controller.runPips = pips;
+
+        panel.gameObject.SetActive(false);
+        return controller;
+    }
+
+    // A playing card: a cream rounded rect with a big centered rank and a small corner rank. Sized
+    // by the caller (the Hi-Lo drawer uses small cards); text scales with the card height.
+    // Flipped face-down/face-up at runtime by HiLoOverlayController, which recolors it.
+    internal static HiLoCardView BuildCard(RectTransform parent, string name, float x, float y, float width = 260, float height = 360)
+    {
+        float scale = height / 360f;
+
+        var card = CreateImage(name, parent, new Color(0.95f, 0.92f, 0.84f));
+        card.sprite = roundedRectSprite;
+        card.type = Image.Type.Sliced;
+        PlaceCentered(card.rectTransform, x, y, width, height);
+
+        var rank = CreateText(card.rectTransform, "Rank", "?", 170 * scale, Color.black, TextAlignmentOptions.Midline);
+        StretchFull(rank.rectTransform);
+        rank.raycastTarget = false;
+
+        var corner = CreateText(card.rectTransform, "Corner", "", 40 * scale, Color.black, TextAlignmentOptions.TopLeft);
+        SetRect(corner.rectTransform, 16 * scale, 8 * scale, 100 * scale, 50 * scale);
+        corner.raycastTarget = false;
+
+        return new HiLoCardView { root = card.rectTransform, face = card, rankText = rank, cornerText = corner };
+    }
+
+    internal static void PlaceCentered(RectTransform rt, float x, float y, float width, float height)
+    {
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(width, height);
+        rt.anchoredPosition = new Vector2(x, y);
+    }
+
+    internal static void BuildEndingScreen(RectTransform canvasRt, GameManager gm, CreditsController credits)
     {
         var panel = CreateImage("EndingScreen", canvasRt, new Color(0, 0, 0, 0.85f));
         StretchFull(panel);
@@ -770,11 +953,28 @@ public static class RouletteSceneBuilder
         statsText.rectTransform.sizeDelta = new Vector2(900, 220);
         statsText.rectTransform.anchoredPosition = Vector2.zero;
 
+        var nextRt = CreateButton(panel.rectTransform, "NextGameButton", "Play Next Game", Gold, out Button nextBtn, out Image nextImg, 26);
+        nextRt.rect0.anchorMin = nextRt.rect0.anchorMax = new Vector2(0.5f, 0.2f);
+        nextRt.rect0.sizeDelta = new Vector2(340, 66);
+        nextRt.rect0.anchoredPosition = Vector2.zero;
+        nextRt.label.color = new Color(0.15f, 0.1f, 0.02f);
+        nextImg.sprite = roundedRectSprite;
+        nextImg.type = Image.Type.Sliced;
+
+        var menuRt = CreateButton(panel.rectTransform, "EndingMainMenuButton", "Main Menu", new Color(0.18f, 0.35f, 0.28f), out Button menuBtn, out Image menuImg, 20);
+        menuRt.rect0.anchorMin = menuRt.rect0.anchorMax = new Vector2(0.5f, 0.11f);
+        menuRt.rect0.sizeDelta = new Vector2(220, 52);
+        menuRt.rect0.anchoredPosition = Vector2.zero;
+        menuImg.sprite = roundedRectSprite;
+        menuImg.type = Image.Type.Sliced;
+
         var endCtrlGo = new GameObject("EndingScreenController", typeof(EndingScreenController));
         var endCtrl = endCtrlGo.GetComponent<EndingScreenController>();
         endCtrl.panel = panel.gameObject;
         endCtrl.statsText = statsText;
         endCtrl.credits = credits;
+        endCtrl.nextGameButton = nextBtn;
+        endCtrl.mainMenuButton = menuBtn;
     }
 
     // "Credits" - a single-view overlay (title, wrapped attribution text, Close). Auto-opened
@@ -782,7 +982,7 @@ public static class RouletteSceneBuilder
     // Main Menu's Credits button. Content matches Assets/Audio/Attribution.txt - keep both in
     // sync if audio sources change, since the Kevin MacLeod music track's CC-BY license
     // requires this credit to be player-visible somewhere.
-    static CreditsController BuildCreditsOverlay(RectTransform canvasRt)
+    internal static CreditsController BuildCreditsOverlay(RectTransform canvasRt)
     {
         var panel = CreateImage("CreditsPanel", canvasRt, new Color(0, 0, 0, 0.75f));
         StretchFull(panel);
@@ -830,7 +1030,7 @@ public static class RouletteSceneBuilder
     // autoShowOnStart lets the caller decide whether this instance should pop itself open on
     // first-ever launch (the Main Menu's copy) or stay hidden until a menu button opens it
     // (the pause menu's copy).
-    static TutorialController BuildTutorialOverlay(RectTransform canvasRt, bool autoShowOnStart)
+    internal static TutorialController BuildTutorialOverlay(RectTransform canvasRt, bool autoShowOnStart, TutorialSet set = TutorialSet.Roulette)
     {
         var panel = CreateImage("TutorialPanel", canvasRt, new Color(0, 0, 0, 0.75f));
         StretchFull(panel);
@@ -879,14 +1079,88 @@ public static class RouletteSceneBuilder
         tutorial.closeButton = closeBtn;
         tutorial.nextButtonLabel = nextRt.label;
         tutorial.autoShowOnStart = autoShowOnStart;
+        tutorial.set = set;
 
         panel.gameObject.SetActive(false);
         return tutorial;
     }
 
+    // The interactive first-run tutorial's coach box, bottom-left of the screen (the area under the
+    // SPIN button in roulette, empty in Slots) so it never covers the thing it's pointing at. The
+    // caller wires the outlines/regions it needs via AddTutorialHighlight / AddRegionGroup.
+    internal static GuidedTutorialController BuildGuidedTutorial(RectTransform canvasRt, TutorialSet set)
+    {
+        var softText = new Color(0.75f, 0.85f, 0.8f);
+
+        var box = CreateImage("GuidedTutorialPanel", canvasRt, new Color(PanelBg.r, PanelBg.g, PanelBg.b, 0.97f));
+        box.sprite = roundedRectSprite;
+        box.type = Image.Type.Sliced;
+        var rt = box.rectTransform;
+        rt.anchorMin = rt.anchorMax = Vector2.zero;
+        rt.pivot = Vector2.zero;
+        rt.sizeDelta = new Vector2(520, 300);
+        rt.anchoredPosition = new Vector2(20, 20);
+
+        var outline = CreateImage("Outline", rt, Gold);
+        outline.sprite = frameSprite;
+        outline.type = Image.Type.Sliced;
+        outline.raycastTarget = false;
+        StretchFull(outline.rectTransform);
+
+        var stepText = CreateText(rt, "StepText", "", 14, softText, TextAlignmentOptions.MidlineLeft);
+        SetRect(stepText.rectTransform, 18, 12, 300, 20);
+
+        var titleText = CreateText(rt, "TitleText", "", 24, Gold, TextAlignmentOptions.MidlineLeft);
+        SetRect(titleText.rectTransform, 18, 34, 484, 34);
+
+        var bodyText = CreateText(rt, "BodyText", "", 17, Cream, TextAlignmentOptions.TopLeft);
+        bodyText.textWrappingMode = TextWrappingModes.Normal;
+        SetRect(bodyText.rectTransform, 18, 74, 484, 158);
+
+        var skipRt = CreateButton(rt, "SkipButton", "Skip tutorial", new Color(0.3f, 0.12f, 0.12f), out Button skipBtn, out Image skipImg, 16);
+        SetRect(skipRt.rect0, 18, 242, 150, 44);
+        skipImg.sprite = roundedRectSprite;
+        skipImg.type = Image.Type.Sliced;
+
+        var nextRt = CreateButton(rt, "NextButton", "Next", Gold, out Button nextBtn, out Image nextImg, 18);
+        SetRect(nextRt.rect0, 352, 242, 150, 44);
+        nextRt.label.color = new Color(0.15f, 0.1f, 0.02f);
+        nextImg.sprite = roundedRectSprite;
+        nextImg.type = Image.Type.Sliced;
+
+        var go = new GameObject("GuidedTutorialController", typeof(GuidedTutorialController));
+        var guided = go.GetComponent<GuidedTutorialController>();
+        guided.set = set;
+        guided.panel = box.gameObject;
+        guided.stepText = stepText;
+        guided.titleText = titleText;
+        guided.bodyText = bodyText;
+        guided.nextButton = nextBtn;
+        guided.nextButtonLabel = nextRt.label;
+        guided.skipButton = skipBtn;
+
+        box.gameObject.SetActive(false);
+        return guided;
+    }
+
+    // A hidden white outline stretched over `target`; the guided tutorial turns it on and pulses it.
+    internal static GameObject AddTutorialHighlight(RectTransform target)
+    {
+        var outline = CreateImage("TutorialHighlight", target, Color.white);
+        outline.sprite = frameSprite;
+        outline.type = Image.Type.Sliced;
+        outline.raycastTarget = false;
+        StretchFull(outline.rectTransform);
+        outline.gameObject.SetActive(false);
+        return outline.gameObject;
+    }
+
+    // Lets the guided tutorial block clicks on one region (board, SPIN button, shop) at a time.
+    internal static CanvasGroup AddRegionGroup(GameObject region) => region.AddComponent<CanvasGroup>();
+
     // Escape opens this; it's a plain UI overlay (no Time.timeScale changes) that just blocks
     // raycasts to whatever's underneath, same approach as the ending screen.
-    static void BuildPauseMenu(RectTransform canvasRt, TutorialController tutorial)
+    internal static void BuildPauseMenu(RectTransform canvasRt, TutorialController tutorial, GuidedTutorialController guided = null)
     {
         Color secondaryBtn = new Color(0.18f, 0.35f, 0.28f);
         Color dangerBtn = new Color(0.35f, 0.12f, 0.12f);
@@ -991,9 +1265,10 @@ public static class RouletteSceneBuilder
         pauseCtrl.resetSaveButton = resetSaveBtn;
         pauseCtrl.howToPlayButton = howToPlayBtn;
         pauseCtrl.tutorial = tutorial;
+        pauseCtrl.guided = guided;
     }
 
-    static void AddSceneToBuildSettings(string path, bool insertFirst)
+    internal static void AddSceneToBuildSettings(string path, bool insertFirst)
     {
         var scenes = EditorBuildSettings.scenes;
         foreach (var s in scenes)
@@ -1007,7 +1282,7 @@ public static class RouletteSceneBuilder
 
     // ---------- Low-level UI helpers ----------
 
-    static RectTransform CreateUI(string name, Transform parent)
+    internal static RectTransform CreateUI(string name, Transform parent)
     {
         var go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(parent, false);
@@ -1020,7 +1295,7 @@ public static class RouletteSceneBuilder
     // at that size. It has to be written to disk as a real asset (not just a runtime Sprite/
     // Texture2D) - an in-memory-only sprite has no guid, so its reference goes null again the
     // next time the scene is saved and reloaded, and the Image falls back to a plain rectangle.
-    static Sprite CreateCircleSprite(int resolution)
+    internal static Sprite CreateCircleSprite(int resolution)
     {
         const string dir = "Assets/GeneratedSprites";
         const string path = dir + "/WheelDomeCircle.png";
@@ -1058,7 +1333,7 @@ public static class RouletteSceneBuilder
     // corner radius both stay a fixed size while stretching to fit any cell size. Used as a
     // win-highlight outline that sits on top of a bet cell without covering up its own
     // red/black/green color - rounded to match the cells' own rounded corners.
-    static Sprite CreateFrameSprite(int resolution, int borderPx, int cornerRadius)
+    internal static Sprite CreateFrameSprite(int resolution, int borderPx, int cornerRadius)
     {
         const string dir = "Assets/GeneratedSprites";
         const string path = dir + "/CellFrame.png";
@@ -1105,7 +1380,7 @@ public static class RouletteSceneBuilder
     // A solid rounded-rect (filled, not hollow), 9-sliced so the corner radius stays a fixed
     // pixel size while everything else stretches to fit any cell size. Used as the bet cells'
     // own background so they read a little less like flat plastic buttons.
-    static Sprite CreateRoundedRectSprite(int resolution, int cornerRadius)
+    internal static Sprite CreateRoundedRectSprite(int resolution, int cornerRadius)
     {
         const string dir = "Assets/GeneratedSprites";
         const string path = dir + "/RoundedRect.png";
@@ -1145,7 +1420,7 @@ public static class RouletteSceneBuilder
         return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
 
-    static Image CreateImage(string name, Transform parent, Color color)
+    internal static Image CreateImage(string name, Transform parent, Color color)
     {
         var rt = CreateUI(name, parent);
         var img = rt.gameObject.AddComponent<Image>();
@@ -1153,7 +1428,7 @@ public static class RouletteSceneBuilder
         return img;
     }
 
-    static TextMeshProUGUI CreateText(Transform parent, string name, string text, float fontSize, Color color, TextAlignmentOptions alignment)
+    internal static TextMeshProUGUI CreateText(Transform parent, string name, string text, float fontSize, Color color, TextAlignmentOptions alignment)
     {
         var rt = CreateUI(name, parent);
         var txt = rt.gameObject.AddComponent<TextMeshProUGUI>();
@@ -1170,7 +1445,7 @@ public static class RouletteSceneBuilder
     // Classic poker-chip look: colored rim with cream edge marks, a cream ring, then a colored
     // center disc with the value - instead of one flat-colored circle. baseRing and innerDisc
     // both start Gold; BetChip recolors both together to the chip's own token-value tier.
-    static Image BuildPokerChip(Transform parent, float diameter, out Image innerDisc, out TextMeshProUGUI valueText)
+    internal static Image BuildPokerChip(Transform parent, float diameter, out Image innerDisc, out TextMeshProUGUI valueText)
     {
         var baseRing = CreateImage("ChipBase", parent, Gold);
         baseRing.sprite = bigCircleSprite;
@@ -1216,7 +1491,7 @@ public static class RouletteSceneBuilder
     // White outline overlay for marking a winning bet cell without covering up its own color -
     // starts hidden; BettingBoard just toggles it on/off instead of swapping the cell's fill.
     // Gold was the original choice but blended in with the board's gold felt backing/trim.
-    static Image AddHighlightOverlay(Image background, RectTransform cellRt)
+    internal static Image AddHighlightOverlay(Image background, RectTransform cellRt)
     {
         background.sprite = roundedRectSprite;
         background.type = Image.Type.Sliced;
@@ -1231,9 +1506,9 @@ public static class RouletteSceneBuilder
     }
 
     // returns a tiny wrapper so callers can access the RectTransform/label without an out-param pile
-    struct ButtonRect { public RectTransform rect0; public TextMeshProUGUI label; }
+    internal struct ButtonRect { public RectTransform rect0; public TextMeshProUGUI label; }
 
-    static ButtonRect CreateButton(Transform parent, string name, string label, Color bgColor, out Button button, out Image bg, int fontSize)
+    internal static ButtonRect CreateButton(Transform parent, string name, string label, Color bgColor, out Button button, out Image bg, int fontSize)
     {
         var rt = CreateUI(name, parent);
         bg = rt.gameObject.AddComponent<Image>();
@@ -1254,7 +1529,7 @@ public static class RouletteSceneBuilder
 
     // Hand-built Background / Fill Area+Fill / Handle Slide Area+Handle hierarchy - the same
     // shape Unity's own "UI > Slider" menu item creates, just assembled in code.
-    static Slider CreateSlider(Transform parent, string name, Color fillColor)
+    internal static Slider CreateSlider(Transform parent, string name, Color fillColor)
     {
         var sliderRt = CreateUI(name, parent);
         var slider = sliderRt.gameObject.AddComponent<Slider>();
@@ -1298,7 +1573,7 @@ public static class RouletteSceneBuilder
     // A minimal single-line numeric TMP_InputField - Background image, Text Area (clips text)
     // holding a Placeholder and the live Text, same shape Unity's own "UI > Input Field - TextMeshPro"
     // menu item creates.
-    static TMP_InputField CreateInputField(Transform parent, string name, Color bgColor)
+    internal static TMP_InputField CreateInputField(Transform parent, string name, Color bgColor)
     {
         var rt = CreateUI(name, parent);
         var bg = rt.gameObject.AddComponent<Image>();
@@ -1329,8 +1604,8 @@ public static class RouletteSceneBuilder
         return inputField;
     }
 
-    static void StretchFull(Graphic g) => StretchFull(g.rectTransform);
-    static void StretchFull(RectTransform rt)
+    internal static void StretchFull(Graphic g) => StretchFull(g.rectTransform);
+    internal static void StretchFull(RectTransform rt)
     {
         rt.anchorMin = Vector2.zero;
         rt.anchorMax = Vector2.one;
@@ -1338,8 +1613,8 @@ public static class RouletteSceneBuilder
         rt.offsetMax = Vector2.zero;
     }
 
-    static void PinTop(Graphic g, float unusedTop, float height, float unusedOffset) => PinTop(g.rectTransform, height);
-    static void PinTop(RectTransform rt, float height)
+    internal static void PinTop(Graphic g, float unusedTop, float height, float unusedOffset) => PinTop(g.rectTransform, height);
+    internal static void PinTop(RectTransform rt, float height)
     {
         rt.anchorMin = new Vector2(0, 1);
         rt.anchorMax = new Vector2(1, 1);
@@ -1348,7 +1623,7 @@ public static class RouletteSceneBuilder
         rt.offsetMax = new Vector2(0, 0);
     }
 
-    static void PinTopStretch(RectTransform rt, float y, float height, float padLeftRight)
+    internal static void PinTopStretch(RectTransform rt, float y, float height, float padLeftRight)
     {
         rt.anchorMin = new Vector2(0, 1);
         rt.anchorMax = new Vector2(1, 1);
@@ -1357,7 +1632,7 @@ public static class RouletteSceneBuilder
         rt.offsetMax = new Vector2(-padLeftRight, -y);
     }
 
-    static void PinTopStretchCentered(RectTransform rt, float y, float height, float width)
+    internal static void PinTopStretchCentered(RectTransform rt, float y, float height, float width)
     {
         rt.anchorMin = new Vector2(0.5f, 1);
         rt.anchorMax = new Vector2(0.5f, 1);
@@ -1366,7 +1641,7 @@ public static class RouletteSceneBuilder
         rt.offsetMax = new Vector2(width / 2f, -y);
     }
 
-    static void PinLeft(Graphic g, float x, float width, float parentHeight)
+    internal static void PinLeft(Graphic g, float x, float width, float parentHeight)
     {
         var rt = g.rectTransform;
         rt.anchorMin = new Vector2(0, 0);
@@ -1376,12 +1651,12 @@ public static class RouletteSceneBuilder
         rt.anchoredPosition = new Vector2(x, 0);
     }
 
-    static void PinRight(Graphic g, float x, float width, float parentHeight, float height = 0)
+    internal static void PinRight(Graphic g, float x, float width, float parentHeight, float height = 0)
     {
         PinRight(g.rectTransform, x, width, parentHeight, height);
     }
 
-    static void PinRight(RectTransform rt, float x, float width, float parentHeight, float height = 0)
+    internal static void PinRight(RectTransform rt, float x, float width, float parentHeight, float height = 0)
     {
         rt.anchorMin = new Vector2(1, 0.5f);
         rt.anchorMax = new Vector2(1, 0.5f);
@@ -1390,7 +1665,7 @@ public static class RouletteSceneBuilder
         rt.anchoredPosition = new Vector2(-x, 0);
     }
 
-    static void SetRect(RectTransform rt, float x, float yFromTop, float width, float height)
+    internal static void SetRect(RectTransform rt, float x, float yFromTop, float width, float height)
     {
         rt.anchorMin = new Vector2(0, 1);
         rt.anchorMax = new Vector2(0, 1);
@@ -1399,7 +1674,7 @@ public static class RouletteSceneBuilder
         rt.anchoredPosition = new Vector2(x, -yFromTop);
     }
 
-    static void SetRectTop(RectTransform rt, float x, float yFromTop, float width, float height)
+    internal static void SetRectTop(RectTransform rt, float x, float yFromTop, float width, float height)
     {
         SetRect(rt, x, yFromTop, width, height);
     }

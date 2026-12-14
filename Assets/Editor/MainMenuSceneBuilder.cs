@@ -166,9 +166,9 @@ public static class MainMenuSceneBuilder
         audioSettings.musicSlider = musicSlider;
         audioSettings.sfxSlider = sfxSlider;
 
-        // --- How to Play overlay - pops itself open automatically the first time this scene
-        // ever loads on a fresh save, and can be reopened anytime via the button above ---
-        var tutorial = BuildTutorialOverlay(canvasRt, autoShowOnStart: true);
+        // --- How to Play text pages - opened by the button above. (First-time players get the
+        // interactive guided tutorial inside the games instead, so this no longer auto-opens.) ---
+        var tutorial = BuildTutorialOverlay(canvasRt, autoShowOnStart: false);
 
         // --- Credits overlay - reachable anytime via the Credits button above. (It also
         // auto-opens once after the first ever win, but that's wired from RouletteMain's own
@@ -203,6 +203,8 @@ public static class MainMenuSceneBuilder
         var audio = audioGo.GetComponent<AudioManager>();
         audio.musicSource = audioGo.AddComponent<AudioSource>();
         audio.sfxSource = audioGo.AddComponent<AudioSource>();
+        audio.spinSource = audioGo.AddComponent<AudioSource>();
+        audio.spinSource.playOnAwake = false;
         audio.musicSource.playOnAwake = false;
         audio.sfxSource.playOnAwake = false;
 

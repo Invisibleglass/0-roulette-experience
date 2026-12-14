@@ -24,7 +24,13 @@ public class MainMenuController : MonoBehaviour
         creditsButton.onClick.AddListener(OpenCredits);
     }
 
-    void Play() => SceneManager.LoadScene("RouletteMain");
+    // Roulette is a "true ending" that locks further spins, so once it's beaten there's nothing
+    // left to do there - Play picks up at the next game instead of dropping back on the win screen.
+    void Play()
+    {
+        bool rouletteBeaten = GameManager.Instance != null && GameManager.Instance.HasWon;
+        SceneManager.LoadScene(rouletteBeaten ? "Slots" : "RouletteMain");
+    }
     void Quit() => Application.Quit();
     void OpenSettings() => settingsPanel.SetActive(true);
     void CloseSettings() => settingsPanel.SetActive(false);

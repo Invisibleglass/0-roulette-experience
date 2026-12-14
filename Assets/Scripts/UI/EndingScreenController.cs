@@ -1,18 +1,28 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class EndingScreenController : MonoBehaviour
 {
     public GameObject panel;
     public TextMeshProUGUI statsText;
     public CreditsController credits;
+    public Button nextGameButton;
+    public Button mainMenuButton;
+
+    void Awake()
+    {
+        if (nextGameButton != null) nextGameButton.onClick.AddListener(() => LoadScene("Slots"));
+        if (mainMenuButton != null) mainMenuButton.onClick.AddListener(() => LoadScene("MainMenu"));
+    }
 
     void OnEnable()
     {
         if (GameManager.Instance != null)
         {
             GameManager.Instance.OnGameWon += HandleWon;
-            if (GameManager.Instance.HasWon) HandleWon(GameManager.Instance.CurrentStreak);
+            if (GameManager.Instance.HasWon) ShowWinScreen(GameManager.Instance.CurrentStreak, isNewWin: false);
         }
     }
 
@@ -22,7 +32,9 @@ public class EndingScreenController : MonoBehaviour
         {
             GameManager.Instance.OnGameWon -= HandleWon;
             GameManager.Instance.OnGameWon += HandleWon;
-            if (GameManager.Instance.HasWon) HandleWon(GameManager.Instance.CurrentStreak);
+            // GameManager may not have existed yet during OnEnable, depending on init order.
+            if (GameManager.Instance.HasWon && panel != null && !panel.activeSelf)
+                ShowWinScreen(GameManager.Instance.CurrentStreak, isNewWin: false);
         }
     }
 
@@ -32,7 +44,17 @@ public class EndingScreenController : MonoBehaviour
             GameManager.Instance.OnGameWon -= HandleWon;
     }
 
-    void HandleWon(int finalStreak)
+    void HandleWon(int finalStreak) => ShowWinScreen(finalStreak, isNewWin: true);
+
+    static void LoadScene(string sceneName)
+    {
+        if (GameManager.Instance != null) GameManager.Instance.SaveState();
+        SceneManager.LoadScene(sceneName);
+    }
+
+    // isNewWin is false when this scene just loaded with the game already beaten - the screen
+    // still shows, but the 20-second fanfare shouldn't replay on every reload.
+    void ShowWinScreen(int finalStreak, bool isNewWin)
     {
         var gm = GameManager.Instance;
         if (statsText != null)
@@ -42,11 +64,10 @@ public class EndingScreenController : MonoBehaviour
                               $"Final balance: ${gm.Currency:N0}";
         }
         if (panel != null) panel.SetActive(true);
-        AudioManager.Instance?.PlayVictory();
+        if (isNewWin) AudioManager.Instance?.PlayVictory();
 
-        // Auto-plays once, the very first time the game is ever beaten. HasSeenCredits gates
-        // this correctly even though HandleWon can also re-fire on a later scene reload while
-        // already won - it only actually opens on the first genuine win.
+        // Auto-plays once, the very first time the game is ever beaten. HasSeenCredits keeps
+        // it from reopening on later reloads.
         if (gm != null && !gm.HasSeenCredits)
         {
             gm.MarkCreditsSeen();
